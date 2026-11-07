@@ -70,7 +70,7 @@ export function Screen({
               paddingHorizontal: space.base,
               paddingTop: space.md,
               paddingBottom: insets.bottom + space.md,
-              backgroundColor: color.paper,
+              backgroundColor: color.canvas,
               borderTopWidth: 1,
               borderTopColor: color.hairline,
             },

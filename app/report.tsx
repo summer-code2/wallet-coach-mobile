@@ -19,6 +19,7 @@ import { won } from '@/domain/format';
 import { habitLines } from '@/domain/patterns';
 import { sameFigures } from '@/domain/plan';
 import { useSession } from '@/state/session';
+import { leaveFlow } from '@/state/navigation';
 import { space } from '@/theme/tokens';
 
 /**
@@ -55,10 +56,10 @@ export default function ReportRoute() {
   if (!summary || !analysis) {
     return (
       <>
-        <TopBar title="진단 리포트" step={3} onBack={() => router.back()} />
+        <TopBar title="진단 리포트" step={2} onBack={() => router.back()} />
         <Screen>
           <Notice tone="quiet" title="리포트를 만들 내역이 없어요" detail="카드 이용내역 파일을 먼저 올려주세요." />
-          <Button label="올리기로" kind="secondary" onPress={() => router.replace('/')} />
+          <Button label="홈으로" kind="secondary" onPress={() => router.replace('/')} />
         </Screen>
       </>
     );
@@ -106,7 +107,7 @@ export default function ReportRoute() {
     <>
       <TopBar
         title="진단 리포트"
-        step={3}
+        step={2}
         onBack={() => router.back()}
         meta={
           (summary.period ? summary.period.from + ' ~ ' + summary.period.to : '기간 정보 없음') +
@@ -123,13 +124,12 @@ export default function ReportRoute() {
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button label="상담 다시 보기" kind="secondary" style={{ flex: 1 }} onPress={() => router.back()} />
             <Button
-              label="새 파일로 처음부터"
+              label="새 내역으로 다시"
               kind="ghost"
               style={{ flex: 1 }}
               onPress={() => {
                 restart();
-                router.dismissAll();
-                router.replace('/');
+                leaveFlow('/');
               }}
             />
           </View>

@@ -42,6 +42,6 @@ export function Txt({
 }
 
 /** A monetary or counted value. Tabular figures, so a column of amounts lines up. */
-export function Num({ style, ...rest }: TextProps & { variant?: Variant; tone?: Tone }) {
+export function Num({ style, ...rest }: TextProps & { variant?: Variant; tone?: Tone; center?: boolean }) {
   return <Txt {...rest} style={[type.nums, style]} />;
 }

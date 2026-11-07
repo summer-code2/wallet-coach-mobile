@@ -81,10 +81,10 @@ export default function CleanupRoute() {
   if (!parsed) {
     return (
       <>
-        <TopBar title="정리하기" step={1} onBack={() => router.back()} />
+        <TopBar title="정리하기" step={0} onBack={() => router.back()} />
         <Screen>
           <Notice tone="quiet" title="정리할 내역이 없어요" detail="카드 이용내역 파일을 먼저 올려주세요." />
-          <Button label="파일 올리러 가기" kind="secondary" onPress={() => router.replace('/')} />
+          <Button label="내역 가져오기" kind="secondary" onPress={() => router.push('/import/issuer')} />
         </Screen>
       </>
     );
@@ -216,7 +216,7 @@ export default function CleanupRoute() {
 
   return (
     <KeyboardScreen>
-      <TopBar title="정리하기" step={1} onBack={() => router.back()} />
+      <TopBar title="정리하기" step={0} onBack={() => router.back()} />
       <Screen
         action={
           <View style={{ gap: space.sm }}>

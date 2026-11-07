@@ -103,6 +103,16 @@ type Session = {
   openFiles: () => Promise<Settled>;
   /** Reads files already in hand. `openFiles` is this plus the system picker in front of it. */
   ingest: (files: SourceFile[]) => Promise<Settled>;
+  /**
+   * Takes transactions the user has already confirmed — the image route's end.
+   *
+   * Everything downstream is the file route's code, unchanged: the same `applyProfile →
+   * splitByPeriod → analyzeTransactions → buildSummary → facts` chain, the same agents, the same
+   * report. Only the way the rows were obtained differs.
+   */
+  ingestTransactions: (transactions: Transaction[], source: { files: string[]; caveats?: string[] }) => void;
+  /** Capture-specific warnings that belong in the analysis — see `captureCaveats`. */
+  importCaveats: string[];
   chooseMapping: (mapping: ColumnMapping) => Settled;
   skipMapping: () => Settled;
   setProfile: (next: Profile) => void;
@@ -150,6 +160,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    */
   const [memory, setMemory] = useState<CoachMemory | null>(null);
   const [shareHistory, setShareHistory] = useState(false);
+  /** Warnings about how this month was captured, carried into the coaching as caveats. */
+  const [importCaveats, setImportCaveats] = useState<string[]>([]);
 
   const reloadMemory = useCallback(() => {
     void loadMemory().then(setMemory);
@@ -275,8 +287,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             ...(monthly.length > 1 ? { monthly } : {}),
             weekdays,
             unitSpread: spread,
-            // Labels only; the detail sentences stay on the phone.
-            caveats: summary.caveats.map((caveat) => caveat.label),
+            // Labels only; the detail sentences stay on the phone. Capture warnings go first —
+            // "half the month is missing" changes how everything below it should be read.
+            caveats: [...importCaveats, ...summary.caveats.map((caveat) => caveat.label)],
             ...(appliedRules?.length ? { appliedRules } : {}),
             keep: [],
             // Carried over only when the user ticked the second switch — see `shareHistory`.
@@ -398,6 +411,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [settle],
   );
 
+  /**
+   * The image route's exit, and the file route's shape.
+   *
+   * A `ParseResult` is assembled by hand here because that is what the rest of the app consumes.
+   * The mapping is synthetic — these rows came from a screen, not from columns — but every
+   * consumer only reads `transactions`, `skipped` and `files`, and keeping one shape means the
+   * analysis, cleanup, consultation and report code paths do not learn that images exist.
+   */
+  const ingestTransactions = useCallback(
+    (transactions: Transaction[], source: { files: string[]; caveats?: string[] }) => {
+      setError('');
+      setProblems([]);
+      setMapping(null);
+      setImportCaveats(source.caveats ?? []);
+      setParsed({
+        transactions: [...transactions].sort((a, b) => a.date.localeCompare(b.date)),
+        skipped: [],
+        mapping: { headerRow: 0, date: 0, merchant: 1, amount: 2, category: null, installment: null },
+        headers: [],
+        source: 'manual',
+        files: source.files,
+      });
+    },
+    [],
+  );
+
   const openFiles = useCallback(async (): Promise<Settled> => {
     setError('');
     try {
@@ -473,6 +512,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setError('');
     setMapping(null);
     setReading(null);
+    setImportCaveats([]);
   }, [consult]);
 
   const value: Session = {
@@ -501,6 +541,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     consult,
     openFiles,
     ingest,
+    ingestTransactions,
+    importCaveats,
     chooseMapping,
     skipMapping,
     setProfile,

@@ -36,11 +36,14 @@
       "expo-router",
       [
         "expo-document-picker",
-        { "iCloudContainerEnvironment": "Production" }
-      ]
+        {
+          "iCloudContainerEnvironment": "Production"
+        }
+      ],
+      "expo-splash-screen"
     ],
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": false
     }
   }
 }

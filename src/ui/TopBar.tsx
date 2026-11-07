@@ -17,7 +17,15 @@ import { color, radius, space, TOUCH } from '@/theme/tokens';
  * track — and it is `aria-hidden` to a screen reader, which is told the step in words instead.
  */
 
-export const STEPS = ['올리기', '분석', '상담', '리포트'] as const;
+/**
+ * The three steps that follow a successful import.
+ *
+ * Getting the statement in used to be step one of four. It is now a modal flow of its own with
+ * its own back-stack, so counting it here would show a progress rail that never reaches its
+ * first mark — the user arrives at 분석 having already finished something the rail still shows
+ * as pending.
+ */
+export const STEPS = ['분석', '상담', '리포트'] as const;
 
 export function TopBar({
   title,
@@ -42,7 +50,7 @@ export function TopBar({
         paddingTop: insets.top + space.sm,
         paddingHorizontal: space.base,
         paddingBottom: space.md,
-        backgroundColor: color.paper,
+        backgroundColor: color.canvas,
         borderBottomWidth: 1,
         borderBottomColor: color.hairline,
         gap: space.sm,

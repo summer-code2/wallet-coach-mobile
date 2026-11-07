@@ -59,7 +59,7 @@ export default function ConsultRoute() {
     <KeyboardScreen>
       <TopBar
         title="코치와 상담"
-        step={2}
+        step={1}
         onBack={() => router.back()}
         meta={summary?.period ? summary.period.from + ' ~ ' + summary.period.to + ' 내역 기준' : undefined}
         right={<LinkButton label="진행 자세히" tone="muted" onPress={() => setProgressOpen(true)} />}

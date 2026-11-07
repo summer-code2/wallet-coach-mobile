@@ -58,10 +58,10 @@ export default function MappingRoute() {
   if (!mapping) {
     return (
       <>
-        <TopBar title="열 직접 고르기" step={0} onBack={() => router.back()} />
+        <TopBar title="열 직접 고르기" onBack={() => router.back()} />
         <Screen>
           <Notice tone="quiet" title="고를 파일이 없어요" detail="올리기 화면에서 파일을 다시 선택해 주세요." />
-          <Button label="올리기로 돌아가기" kind="secondary" onPress={() => router.replace('/')} />
+          <Button label="홈으로" kind="secondary" onPress={() => router.replace('/')} />
         </Screen>
       </>
     );
@@ -94,7 +94,7 @@ export default function MappingRoute() {
 
   return (
     <>
-      <TopBar title="열 직접 고르기" step={0} meta={mapping.fileName} onBack={() => router.replace('/')} />
+      <TopBar title="열 직접 고르기" meta={mapping.fileName} onBack={() => router.replace('/')} />
       <Screen
         action={
           <View style={{ gap: space.sm }}>

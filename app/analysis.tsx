@@ -63,10 +63,10 @@ export default function AnalysisRoute() {
   if (!summary || !parsed || !adjusted) {
     return (
       <>
-        <TopBar title="소비 분석" step={1} onBack={() => router.replace('/')} />
+        <TopBar title="소비 분석" step={0} onBack={() => router.replace('/')} />
         <Screen>
           <Notice tone="quiet" title="아직 분석할 내역이 없어요" detail="카드 이용내역 파일을 먼저 올려주세요." />
-          <Button label="파일 올리러 가기" kind="secondary" onPress={() => router.replace('/')} />
+          <Button label="내역 가져오기" kind="secondary" onPress={() => router.push('/import/issuer')} />
         </Screen>
       </>
     );
@@ -100,7 +100,7 @@ export default function AnalysisRoute() {
     <KeyboardScreen>
       <TopBar
         title="소비 분석"
-        step={1}
+        step={0}
         onBack={() => router.replace('/')}
         meta={
           period

@@ -8,7 +8,21 @@ export type Transaction = {
    */
   time?: string;
   merchant: string;
+  /**
+   * What this app considers the category: the card company's own label when there is one, the
+   * keyword classifier's guess otherwise, and whatever the user corrected it to after that.
+   * This is the field everything downstream aggregates on.
+   */
   category: string;
+  /**
+   * The card company's own classification, kept verbatim and never overwritten.
+   *
+   * Separate from `category` because the two answer different questions. 현대카드 calls a
+   * convenience-store run 편의점 whether or not this user thinks of it that way, and once the
+   * user relabels it the original is the only way to tell what the statement actually said.
+   * Absent for uploaded files with no 업종 column.
+   */
+  issuerCategory?: string;
   /** Positive for spending, negative for a refund or cancellation. */
   amount: number;
   /** Source row number in the uploaded file, 1-based, for user-facing traceability. */

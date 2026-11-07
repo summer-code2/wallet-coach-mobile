@@ -1,43 +1,138 @@
-import { Stack } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, View } from 'react-native';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '@/state/session';
-import { color } from '@/theme/tokens';
+import { ImportProvider } from '@/state/importFlow';
+import { useFirstRun } from '@/state/firstRun';
+import { BrandWordmark, WalletMark } from '@/ui/Brand';
+import { color, space } from '@/theme/tokens';
+
+SplashScreen.preventAutoHideAsync().catch(() => {
+  /* Already hidden, or unavailable in this environment. Not worth failing a launch over. */
+});
 
 /**
  * The app shell.
  *
- * Every screen draws its own top bar (see ui/TopBar), so the native header is off: a bar that has
- * to carry a progress indicator, a period summary and a one-handed back target is a layout, not a
- * title string, and fighting the platform header to produce it costs more than owning it.
+ * Three things happen here and nowhere else: the native splash is held until the app knows
+ * whether this phone has been introduced to it, a branded splash plays over the first frame, and
+ * everything below is wrapped in the one session that the whole flow shares.
  *
- * The session provider sits above the navigator rather than inside a screen, because the analysis
- * has to survive moving between 분석, 정리하기, 상담 and 리포트 — the user walks back and forth
- * between those four constantly, and re-deriving the summary on each visit would both flicker and
- * discard the consultation.
+ * Screens draw their own headers (see `ui/TopBar`), so the native one stays off: a bar that has
+ * to carry a progress indicator, a period summary and a one-handed back target is a layout, not
+ * a title string.
  */
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <View style={{ flex: 1, backgroundColor: color.paper }}>
-          {/* Dark glyphs: the paper ground is light on every screen and does not change. */}
-          <StatusBar style="dark" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: color.paper },
-              animation: 'slide_from_right',
-            }}
-          >
-            {/* Reference material and data controls arrive from the bottom — they are detours,
-                not steps, and the sheet presentation is what says so. */}
-            <Stack.Screen name="sources" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="privacy" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-          </Stack>
-        </View>
+        {/* The import flow's own state wraps the session rather than living inside it: an
+            abandoned import must leave no trace in the analysis. */}
+        <ImportProvider>
+          <View style={{ flex: 1, backgroundColor: color.canvas }}>
+            <StatusBar style="dark" />
+            <Gate />
+          </View>
+        </ImportProvider>
       </SessionProvider>
     </SafeAreaProvider>
   );
+}
+
+/**
+ * Decides where a launch lands, and covers the decision with the brand splash.
+ *
+ * Routing happens once `onboarded` is known. Until then the splash is on screen, so the user
+ * never sees an empty tab bar flash before being redirected to the introduction.
+ */
+function Gate() {
+  const { onboarded } = useFirstRun();
+  const router = useRouter();
+  const segments = useSegments();
+  const [splashDone, setSplashDone] = useState(false);
+
+  useEffect(() => {
+    if (onboarded === null) return;
+    SplashScreen.hideAsync().catch(() => {});
+  }, [onboarded]);
+
+  useEffect(() => {
+    if (onboarded === null || !splashDone) return;
+    const atOnboarding = segments[0] === 'onboarding';
+    if (!onboarded && !atOnboarding) router.replace('/onboarding');
+  }, [onboarded, splashDone, segments, router]);
+
+  return (
+    <>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: color.canvas },
+          animation: 'slide_from_right',
+        }}
+      >
+        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+        {/* The import flow and the reference sheets arrive from the bottom: they are detours
+            from wherever the user was, not steps forward on a path. */}
+        <Stack.Screen name="import" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="privacy" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      </Stack>
+
+      {!splashDone ? <BrandSplash onDone={() => setSplashDone(true)} ready={onboarded !== null} /> : null}
+    </>
+  );
+}
+
+/**
+ * The branded splash.
+ *
+ * Held for as long as the app needs plus a short beat, then faded. The beat is deliberate: a
+ * splash that vanishes in 80ms registers as a flicker rather than as a brand, and this one is
+ * carrying a product name that is a full sentence.
+ */
+function BrandSplash({ onDone, ready }: { onDone: () => void; ready: boolean }) {
+  const fade = useRef0();
+
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => {
+      Animated.timing(fade, {
+        toValue: 0,
+        duration: 320,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start(onDone);
+    }, 1_050);
+    return () => clearTimeout(timer);
+  }, [ready, fade, onDone]);
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: color.canvas,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: space.xl,
+        opacity: fade,
+      }}
+    >
+      <WalletMark size={84} animate />
+      <BrandWordmark />
+    </Animated.View>
+  );
+}
+
+/** A `useRef(new Animated.Value(1))` that satisfies the rules of hooks without a wrapper object. */
+function useRef0() {
+  const [value] = useState(() => new Animated.Value(1));
+  return value;
 }

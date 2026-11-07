@@ -47,7 +47,7 @@ export function Sheet({
         <Animated.View
           style={[
             {
-              backgroundColor: color.paper,
+              backgroundColor: color.canvas,
               borderTopLeftRadius: radius.xl,
               borderTopRightRadius: radius.xl,
               paddingTop: space.sm,

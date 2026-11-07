@@ -97,9 +97,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export type AiStatus = {
   enabled: boolean;
   configured: boolean;
+  /** The model that writes the report — what the app means when it names "the model". */
   model: string;
+  /** Which model each role is on, so the app can show the split rather than imply one model. */
+  roleModels?: Record<string, string>;
   spendLimitUsd: number | null;
+  /** Settled spend plus anything reserved for a call in flight. What the cap is checked against. */
   reservedUsd: number | null;
+  /** The part that actually happened. */
+  spentUsd?: number | null;
+  calls?: number | null;
   ready: boolean;
   message: string;
 };

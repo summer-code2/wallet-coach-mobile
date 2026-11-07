@@ -11,6 +11,7 @@ import { clearDictionary, dictionarySize } from '@/native/dictionary';
 import { clearMemory } from '@/native/coach-memory';
 import { won } from '@/domain/format';
 import { useSession } from '@/state/session';
+import { leaveFlow } from '@/state/navigation';
 import { API_BASE_URL } from '@/api/client';
 import { color, space } from '@/theme/tokens';
 
@@ -86,8 +87,7 @@ export default function PrivacyRoute() {
         style: 'destructive',
         onPress: () => {
           restart();
-          router.dismissAll();
-          router.replace('/');
+          leaveFlow('/');
         },
       },
     ]);
