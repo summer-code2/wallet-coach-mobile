@@ -81,6 +81,7 @@ export function Row({
   trailing,
   destructive,
   disabled,
+  titleLines = 2,
 }: {
   icon?: IconName;
   iconTint?: string;
@@ -92,6 +93,9 @@ export function Row({
   trailing?: ReactNode;
   destructive?: boolean;
   disabled?: boolean;
+  /** How many lines the title may take before it is clipped. Instructions need more than a
+      merchant name does, so the row that carries them says so. */
+  titleLines?: number;
 }) {
   const body = (
     <View
@@ -121,7 +125,7 @@ export function Row({
       ) : null}
 
       <View style={{ flex: 1, gap: 1 }}>
-        <Txt variant="body" tone={destructive ? 'clay' : 'ink'} numberOfLines={2}>
+        <Txt variant="body" tone={destructive ? 'clay' : 'ink'} numberOfLines={titleLines}>
           {title}
         </Txt>
         {detail ? (

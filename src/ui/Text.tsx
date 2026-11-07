@@ -1,4 +1,4 @@
-import { Text as RNText, type TextProps, type TextStyle } from 'react-native';
+import { Platform, Text as RNText, type TextProps, type TextStyle } from 'react-native';
 import { color, type } from '@/theme/tokens';
 
 /**
@@ -22,6 +22,23 @@ const TONE: Record<Tone, string> = {
   onDark: color.onDark,
 };
 
+/**
+ * How a line is allowed to break.
+ *
+ * iOS defaults to `none`, which for Korean means breaking wherever the line happens to run out —
+ * mid-어절, and often mid-word inside a 가맹점 name. `hangul-word` is the system's Korean rule:
+ * breaks fall between 어절, exactly where a reader expects them. Android's equivalent is
+ * `textBreakStrategy`, where `highQuality` does the same job.
+ *
+ * Both are set here rather than per screen, because the problem is a property of the language,
+ * not of any one paragraph.
+ */
+const BREAK = Platform.select({
+  ios: { lineBreakStrategyIOS: 'hangul-word' as const },
+  android: { textBreakStrategy: 'highQuality' as const },
+  default: {},
+});
+
 export function Txt({
   variant = 'body',
   tone = 'ink',
@@ -32,6 +49,7 @@ export function Txt({
   const base = type[variant] as TextStyle;
   return (
     <RNText
+      {...BREAK}
       {...rest}
       /* The OS text-size setting is honoured up to 1.4×; past that a 4-figure row stops fitting
          on a 390pt screen and the numbers wrap mid-amount, which is worse than capping. */

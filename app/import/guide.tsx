@@ -104,7 +104,7 @@ export default function GuideRoute() {
 
           <ListGroup label={verifiedPath ? '또는 이렇게' : '이렇게 하시면 됩니다'}>
             {SCREENSHOT_STEPS.map((step, index) => (
-              <Row key={step} title={`${index + 1}. ${step}`} />
+              <Row key={step} title={`${index + 1}. ${step}`} titleLines={3} />
             ))}
           </ListGroup>
 

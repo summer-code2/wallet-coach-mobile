@@ -57,13 +57,15 @@ export default function OnboardingRoute() {
 
   const last = page === CARDS.length - 1;
 
-  const start = () => {
-    complete();
+  /* The write is awaited: the gate above now shares this state, so the navigation cannot race
+     it in memory — but a relaunch a second later must also find the answer on disk. */
+  const start = async () => {
+    await complete();
     router.replace('/');
   };
 
   const next = () => {
-    if (last) return start();
+    if (last) return void start();
     scroller.current?.scrollTo({ x: width * (page + 1), animated: true });
   };
 
@@ -124,7 +126,7 @@ export default function OnboardingRoute() {
         </View>
 
         <Button label={last ? '시작하기' : '다음'} full onPress={next} />
-        {!last ? <LinkButton label="건너뛰기" tone="muted" onPress={start} /> : <View style={{ height: 28 }} />}
+        {!last ? <LinkButton label="건너뛰기" tone="muted" onPress={() => void start()} /> : <View style={{ height: 28 }} />}
       </View>
     </View>
   );

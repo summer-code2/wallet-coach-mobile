@@ -6,7 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from '@/state/session';
 import { ImportProvider } from '@/state/importFlow';
-import { useFirstRun } from '@/state/firstRun';
+import { FirstRunProvider, useFirstRun } from '@/state/firstRun';
 import { BrandWordmark, WalletMark } from '@/ui/Brand';
 import { color, space } from '@/theme/tokens';
 
@@ -28,16 +28,20 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <SessionProvider>
-        {/* The import flow's own state wraps the session rather than living inside it: an
-            abandoned import must leave no trace in the analysis. */}
-        <ImportProvider>
-          <View style={{ flex: 1, backgroundColor: color.canvas }}>
-            <StatusBar style="dark" />
-            <Gate />
-          </View>
-        </ImportProvider>
-      </SessionProvider>
+      {/* One copy of the first-run answer, above both of its readers: the gate below decides
+          where a launch lands, and the last onboarding card is what marks it done. */}
+      <FirstRunProvider>
+        <SessionProvider>
+          {/* The import flow's own state wraps the session rather than living inside it: an
+              abandoned import must leave no trace in the analysis. */}
+          <ImportProvider>
+            <View style={{ flex: 1, backgroundColor: color.canvas }}>
+              <StatusBar style="dark" />
+              <Gate />
+            </View>
+          </ImportProvider>
+        </SessionProvider>
+      </FirstRunProvider>
     </SafeAreaProvider>
   );
 }
@@ -89,10 +93,14 @@ function Gate() {
 /**
  * The branded splash.
  *
- * Held for as long as the app needs plus a short beat, then faded. The beat is deliberate: a
- * splash that vanishes in 80ms registers as a flicker rather than as a brand, and this one is
- * carrying a product name that is a full sentence.
+ * Held for a short beat after the app is ready, then faded. The beat is deliberate — a splash
+ * that vanishes in 80ms registers as a flicker rather than as a brand — but it is the one part
+ * of the launch this code controls, so it is kept to roughly the length of the mark's own
+ * closing animation and no longer.
  */
+const SPLASH_BEAT_MS = 520;
+const SPLASH_FADE_MS = 260;
+
 function BrandSplash({ onDone, ready }: { onDone: () => void; ready: boolean }) {
   const fade = useRef0();
 
@@ -101,11 +109,11 @@ function BrandSplash({ onDone, ready }: { onDone: () => void; ready: boolean }) 
     const timer = setTimeout(() => {
       Animated.timing(fade, {
         toValue: 0,
-        duration: 320,
+        duration: SPLASH_FADE_MS,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }).start(onDone);
-    }, 1_050);
+    }, SPLASH_BEAT_MS);
     return () => clearTimeout(timer);
   }, [ready, fade, onDone]);
 
