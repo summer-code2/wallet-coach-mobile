@@ -52,6 +52,9 @@ export default function AnalysisRoute() {
     ai,
     aiError,
     refreshAi,
+    memory,
+    shareHistory,
+    setShareHistory,
     consult,
   } = useSession();
 
@@ -298,10 +301,39 @@ export default function AnalysisRoute() {
           <SwitchRow
             tone="quiet"
             title="카테고리 합계를 외부 AI에 보내는 데 동의합니다"
-            detail="보내는 것은 카테고리 이름·합계·횟수와 대화 내용뿐입니다. 가맹점명, 카드번호, 개별 거래는 보내지 않습니다. 동의하지 않으면 규칙 기반으로만 계산합니다."
+            detail="보내는 것은 카테고리 이름·합계·횟수·요일별 분포와 대화 내용뿐입니다. 가맹점명, 카드번호, 개별 거래, 날짜는 보내지 않습니다. 동의하지 않으면 규칙 기반으로만 계산합니다."
             value={consent}
             onChange={setConsent}
           />
+
+          {/*
+            A second, separate consent.
+            Agreeing to send this month's totals is not agreeing to send a record of what you
+            promised last month and whether you kept it. It is only offered when there is
+            something to offer, it defaults to off, and it says exactly what would go.
+          */}
+          {memory && memory.keep.length + memory.refused.length + memory.outcomes.length > 0 ? (
+            <View style={{ marginTop: space.md }}>
+              <SwitchRow
+                tone="quiet"
+                title="지난 상담 기록도 함께 보내 이어서 상담하기"
+                detail={
+                  '지키겠다고 하신 소비 ' +
+                  memory.keep.length +
+                  '개, 거절하신 방법 ' +
+                  memory.refused.length +
+                  '개, 지난 계획과 결과 ' +
+                  memory.outcomes.length +
+                  '개를 함께 보냅니다. 같은 질문을 다시 받지 않고, 이미 안 됐던 방법은 빼고 제안받습니다. 끄면 이번 달 내역만으로 상담합니다.'
+                }
+                value={shareHistory}
+                onChange={setShareHistory}
+              />
+              <View style={{ marginTop: space.sm, alignSelf: 'flex-start' }}>
+                <LinkButton label="무엇이 저장돼 있는지 보기" tone="muted" onPress={() => router.push('/privacy')} />
+              </View>
+            </View>
+          ) : null}
 
           {aiError ? (
             <View style={{ marginTop: space.md }}>

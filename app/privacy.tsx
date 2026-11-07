@@ -8,6 +8,8 @@ import { Screen } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
 import { TopBar } from '@/ui/TopBar';
 import { clearDictionary, dictionarySize } from '@/native/dictionary';
+import { clearMemory } from '@/native/coach-memory';
+import { won } from '@/domain/format';
 import { useSession } from '@/state/session';
 import { API_BASE_URL } from '@/api/client';
 import { color, space } from '@/theme/tokens';
@@ -25,8 +27,14 @@ import { color, space } from '@/theme/tokens';
  * and the analysis is gone. That is the trade this project chose over storing a stranger's card
  * history on a server, and the user is entitled to know which side of it they are on.
  */
+const VERDICT_LABEL: Record<string, string> = {
+  achieved: '목표 달성',
+  improved: '줄긴 했어요',
+  missed: '줄지 않았어요',
+};
+
 export default function PrivacyRoute() {
-  const { parsed, inPeriod, consent, ai, restart } = useSession();
+  const { parsed, inPeriod, consent, ai, restart, memory, reloadMemory } = useSession();
   const [taught, setTaught] = useState<number | null>(null);
 
   const refresh = useCallback(() => {
@@ -47,6 +55,23 @@ export default function PrivacyRoute() {
           style: 'destructive',
           onPress: () => {
             void clearDictionary().then(refresh);
+          },
+        },
+      ],
+    );
+  };
+
+  const forgetHistory = () => {
+    Alert.alert(
+      '지난 상담 기록을 지울까요?',
+      '지키겠다고 하신 소비, 거절하신 방법, 지난 계획과 결과가 모두 사라집니다. 다음 상담은 이번 달 내역만으로 처음부터 진행합니다. 되돌릴 수 없습니다.',
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '지우기',
+          style: 'destructive',
+          onPress: () => {
+            void clearMemory().then(reloadMemory);
           },
         },
       ],
@@ -85,6 +110,15 @@ export default function PrivacyRoute() {
               note="가게 이름과 카테고리뿐입니다. 금액·날짜·카드번호는 저장하지 않습니다."
             />
             <Line
+              label="지난 상담 기록"
+              value={
+                memory
+                  ? memory.keep.length + memory.refused.length + memory.outcomes.length + '건'
+                  : '확인 중…'
+              }
+              note="지키겠다고 한 소비, 거절한 방법, 지난 계획과 결과입니다. 직접 입력하신 문장은 저장하지 않습니다."
+            />
+            <Line
               label="외부 AI 전송 동의"
               value={consent ? '동의함' : '동의하지 않음'}
               note="동의 시에도 카테고리 이름·합계·횟수와 대화 내용만 전송합니다."
@@ -99,9 +133,11 @@ export default function PrivacyRoute() {
               no="가맹점 이름 · 개별 거래 · 카드번호 · 날짜별 내역"
             />
             <Txt variant="caption" tone="muted">
-              예외가 하나 있습니다. 「정리하기」에서 <Txt variant="bodyStrong">모르는 가맹점 이름을 보내
-              자동 분류</Txt>에 따로 체크하면, 그 가게 <Txt variant="bodyStrong">이름만</Txt> 전송합니다.
-              금액·날짜·횟수는 그때도 보내지 않습니다.
+              예외가 둘 있고, 둘 다 따로 체크해야 합니다. 「정리하기」의{' '}
+              <Txt variant="bodyStrong">모르는 가맹점 이름을 보내 자동 분류</Txt>는 그 가게{' '}
+              <Txt variant="bodyStrong">이름만</Txt> 전송합니다. 「소비 분석」의{' '}
+              <Txt variant="bodyStrong">지난 상담 기록도 함께 보내기</Txt>는 아래 기록을 전송합니다.
+              금액·날짜·횟수는 두 경우 모두 보내지 않습니다.
             </Txt>
             <Num variant="caption" tone="faint">
               전송 대상 서버: {API_BASE_URL}
@@ -123,8 +159,53 @@ export default function PrivacyRoute() {
           detail="서버에 저장하지 않기로 했기 때문입니다. 다음 달 비교는 같은 세션에서 두 번째 파일을 올려 진행하세요."
         />
 
+        {/* What is in the coaching history, in full. A record of what someone promised is worth
+            showing item by item before offering to delete it. */}
+        {memory && memory.keep.length + memory.refused.length + memory.outcomes.length > 0 ? (
+          <Panel title="지난 상담에서 남은 것">
+            <View style={{ gap: space.md }}>
+              {memory.keep.length ? (
+                <View style={{ gap: 2 }}>
+                  <Txt variant="micro" tone="faint">
+                    지키겠다고 하신 소비
+                  </Txt>
+                  <Txt variant="body">{memory.keep.join(' · ')}</Txt>
+                </View>
+              ) : null}
+              {memory.refused.map((item, index) => (
+                <View key={'r' + index} style={{ gap: 2 }}>
+                  <Txt variant="micro" tone="faint">
+                    거절하신 방법 · {item.category}
+                  </Txt>
+                  <Txt variant="body">{item.action}</Txt>
+                </View>
+              ))}
+              {memory.outcomes.map((item, index) => (
+                <View key={'o' + index} style={{ gap: 2 }}>
+                  <Txt variant="micro" tone="faint">
+                    지난 계획 · {item.category} · {item.at}
+                  </Txt>
+                  <Txt variant="body">{item.action}</Txt>
+                  <Num variant="caption" tone="muted">
+                    월 목표 {won(item.targetMonthly)}
+                    {item.actualReduction !== undefined ? ` · 실제 ${won(item.actualReduction)}` : ' · 결과 미확인'}
+                    {item.verdict ? ` · ${VERDICT_LABEL[item.verdict]}` : ''}
+                  </Num>
+                </View>
+              ))}
+            </View>
+          </Panel>
+        ) : null}
+
         <View style={{ gap: space.sm, marginTop: space.sm }}>
           <Button label="저장된 가맹점 분류 지우기" kind="danger" full onPress={wipe} disabled={!taught} />
+          <Button
+            label="지난 상담 기록 지우기"
+            kind="danger"
+            full
+            onPress={forgetHistory}
+            disabled={!memory || memory.keep.length + memory.refused.length + memory.outcomes.length === 0}
+          />
           <Button label="이번 분석 지우고 처음으로" kind="danger" full onPress={forget} disabled={!parsed} />
         </View>
       </Screen>

@@ -9,7 +9,7 @@ import { Meter } from '@/ui/Meter';
 import { Notice } from '@/ui/Notice';
 import { Divider, Panel } from '@/ui/Panel';
 import { KeyboardScreen, Screen } from '@/ui/Screen';
-import { Segments } from '@/ui/Chip';
+import { Chip, ChipRow, Segments } from '@/ui/Chip';
 import { Sheet, SheetOption } from '@/ui/Sheet';
 import { Num, Txt } from '@/ui/Text';
 import { TopBar } from '@/ui/TopBar';
@@ -38,9 +38,20 @@ import { color, space, TOUCH } from '@/theme/tokens';
  * shows the count and the money before anything is applied.
  */
 
+type ConditionChoice = { label: string; when: Rule['when'] };
+
 type AssistProposal = {
   labels: { merchant: string; category: string }[];
   rules: { text: string; when: Rule['when']; action: Exclusion }[];
+  /**
+   * Rules the helper understood but could not make applicable.
+   *
+   * These used to be deleted on the server without a word — "주유소 결제는 전부 회사 출장비예요"
+   * came back with no condition attached and simply vanished, so the user saw one rule where
+   * they had described two. They now arrive here with the conditions they could plausibly mean,
+   * and nothing is applied until a condition is chosen.
+   */
+  needsCondition?: { text: string; action: Exclusion; choices: ConditionChoice[] }[];
   notice?: string;
 };
 
@@ -158,6 +169,26 @@ export default function CleanupRoute() {
       matchesRule(item, { id: 'preview', text: '', when: rule.when, action: rule.action }),
     );
     return { count: hits.length, total: hits.reduce((sum, item) => sum + Math.abs(item.amount), 0) };
+  };
+
+  /**
+   * Moves a rule from "needs a condition" into the ordinary pending list.
+   *
+   * It is still not applied — it joins the proposal the user confirms with 적용하기, and the row
+   * above it already shows how many transactions the chosen condition touches. The point of this
+   * screen is that nothing changes a total until the user has seen what it would do.
+   */
+  const acceptCondition = (index: number, choice: ConditionChoice) => {
+    setProposal((current) => {
+      if (!current?.needsCondition) return current;
+      const pending = current.needsCondition[index];
+      if (!pending) return current;
+      return {
+        ...current,
+        rules: [...current.rules, { text: pending.text, when: choice.when, action: pending.action }],
+        needsCondition: current.needsCondition.filter((_, position) => position !== index),
+      };
+    });
   };
 
   const applyProposal = () => {
@@ -295,7 +326,48 @@ export default function CleanupRoute() {
                   </View>
                 ) : null}
 
-                {!proposal.labels.length && !proposal.rules.length ? (
+                {proposal.needsCondition?.length ? (
+                  <View style={{ gap: space.md, marginTop: proposal.rules.length ? space.base : 0 }}>
+                    <View style={{ gap: 2 }}>
+                      <Txt variant="micro" tone="faint">
+                        조건 확인 필요 {proposal.needsCondition.length}개
+                      </Txt>
+                      <Txt variant="caption" tone="muted">
+                        어떤 결제에 적용할지가 빠져 있어 아직 적용하지 않았어요. 조건을 고르면 몇 건이 해당되는지
+                        먼저 보여드립니다.
+                      </Txt>
+                    </View>
+
+                    {proposal.needsCondition.map((pending, index) => (
+                      <View key={index} style={{ gap: space.sm }}>
+                        <Txt variant="bodyStrong">{pending.text}</Txt>
+                        <Num variant="caption" tone="muted">
+                          → {EXCLUSION_LABEL[pending.action]}
+                        </Num>
+                        {pending.choices.length ? (
+                          <ChipRow>
+                            {pending.choices.map((choice) => {
+                              const impact = ruleImpact({ when: choice.when, action: pending.action });
+                              return (
+                                <Chip
+                                  key={choice.label}
+                                  label={`${choice.label} · ${impact.count}건`}
+                                  onPress={() => acceptCondition(index, choice)}
+                                />
+                              );
+                            })}
+                          </ChipRow>
+                        ) : (
+                          <Txt variant="caption" tone="clay">
+                            적용할 조건을 찾지 못했어요. 「{EXCLUSION_LABEL[pending.action]}」 체크로 직접 골라주세요.
+                          </Txt>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                {!proposal.labels.length && !proposal.rules.length && !proposal.needsCondition?.length ? (
                   <Txt variant="body" tone="muted">
                     {proposal.notice ?? '적용할 내용을 찾지 못했어요. 조금 더 구체적으로 적어주세요.'}
                   </Txt>

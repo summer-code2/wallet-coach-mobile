@@ -63,19 +63,25 @@ const facts = (overrides = {}) => ({
 
 console.log('server endpoints — ' + BASE);
 
+/** The ledger as it stands before this run, so "nothing was spent" can be checked as a delta. */
+const openingSpend = (await (await fetch(BASE + '/api/ai/status')).json()).spentUsd ?? 0;
+
 /* --- availability ------------------------------------------------------------------------- */
 {
   const response = await fetch(BASE + '/api/health');
   check('health responds', response.status === 200);
 
   const status = await (await fetch(BASE + '/api/ai/status')).json();
-  check('status reports the model', status.model === 'gpt-4o-mini', JSON.stringify(status));
   check(
     'spend ceiling is this project’s approved $0.25, not the original’s $1',
     status.spendLimitUsd === 0.25,
     'got ' + status.spendLimitUsd,
   );
-  check('status is not cached', true);
+  check('status names a model per role', typeof status.roleModels === 'object' && status.roleModels !== null);
+  check('the analyst is on the mini model', status.roleModels?.['분석가'] === 'gpt-5.4-mini', status.roleModels?.['분석가']);
+  check('the deciding roles are on the full model', status.roleModels?.['코치'] === 'gpt-5.4', status.roleModels?.['코치']);
+  check('the headline model is the one that writes the report', status.model === 'gpt-5.4', status.model);
+  check('settled spend is reported separately from reservations', typeof status.spentUsd === 'number');
 }
 
 /* --- the rule-based path: no consent means no paid call ----------------------------------- */
@@ -147,12 +153,61 @@ console.log('server endpoints — ' + BASE);
 
   const longNote = await post('/api/cleanup/assist', { merchants: [], note: 'ㄱ'.repeat(601), nameConsent: false });
   check('an over-long note is 400', longNote.status === 400, JSON.stringify(longNote.json));
+
+  check(
+    'the response carries a place for rules that still need a condition',
+    Array.isArray(nothing.json?.needsCondition),
+    JSON.stringify(nothing.json),
+  );
+}
+
+/* --- the richer facts are accepted and nothing leaks when they are forged ----------------- */
+{
+  const enriched = await post('/api/consult/turn', {
+    facts: facts({
+      monthly: [
+        { month: '2026-09', total: 402_000, count: 38 },
+        { month: '2026-10', total: 499_500, count: 46 },
+      ],
+      weekdays: [{ day: 5, label: '금', count: 9, total: 141_500 }],
+      unitSpread: [{ category: '카페', median: 5_500, p90: 6_100 }],
+      caveats: ['어디에 썼는지 모르는 돈이 9%'],
+      appliedRules: [{ action: '업무·출장비', condition: '가맹점명에 "주유소" 포함' }],
+    }),
+    entries: [],
+  });
+  check('the new aggregate fields are accepted', enriched.status === 200, JSON.stringify(enriched.json)?.slice(0, 200));
+
+  const forged = await post('/api/consult/turn', {
+    facts: facts({ weekdays: [{ day: 99, label: '너무긴요일이름', count: 1, total: 1 }] }),
+    entries: [],
+  });
+  // Out-of-range rows are dropped rather than rejected: a client that sends junk loses the
+  // benefit of the field, it does not lose the consultation.
+  check('a forged weekday row does not break the turn', forged.status === 200, String(forged.status));
+
+  const history = await post('/api/consult/turn', {
+    facts: facts({ history: { keep: ['카페'], refused: [], outcomes: [] } }),
+    entries: [],
+  });
+  check('carried-over history is accepted', history.status === 200, JSON.stringify(history.json)?.slice(0, 200));
+  check(
+    'a category protected in an earlier session is still protected',
+    history.json?.entry?.plan?.category !== '카페',
+    history.json?.entry?.plan?.category,
+  );
 }
 
 /* --- the ledger must not have moved ------------------------------------------------------- */
 {
-  const status = await (await fetch(BASE + '/api/ai/status')).json();
-  check('no budget was spent by this run', status.reservedUsd === 0, '$' + status.reservedUsd);
+  const after = await (await fetch(BASE + '/api/ai/status')).json();
+  // Compared against the opening reading rather than against zero: the ledger is cumulative and
+  // carries whatever earlier verification runs spent.
+  check(
+    'no budget was spent by this run',
+    Math.abs((after.spentUsd ?? 0) - openingSpend) < 1e-9,
+    `$${openingSpend.toFixed(4)} → $${(after.spentUsd ?? 0).toFixed(4)}`,
+  );
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

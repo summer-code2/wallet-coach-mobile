@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { groupMerchants, type MerchantGroup } from '@/domain/cleanup';
 import { dailyTotals, type DayTotal } from '@/domain/daily';
+import { monthlyTotals, unitSpread, weekdayDistribution } from '@/domain/distribution';
 import {
   applyMapping,
   mergeResults,
@@ -14,12 +15,20 @@ import {
 } from '@/domain/parse-file';
 import { categoryPatterns, type CategoryPattern } from '@/domain/patterns';
 import { outlierSummary, splitByPeriod, type PeriodSplit } from '@/domain/period';
-import { applyProfile, emptyProfile, type Profile, type ProfileResult } from '@/domain/profile';
+import {
+  applyProfile,
+  describeRule,
+  emptyProfile,
+  EXCLUSION_LABEL,
+  type Profile,
+  type ProfileResult,
+} from '@/domain/profile';
 import { buildSummary, type Summary } from '@/domain/summary';
 import { analyzeTransactions, type Analysis, type Transaction } from '@/domain/transactions';
 import type { Facts } from '@/domain/agents/types';
 import { loadDictionary } from '@/native/dictionary';
 import { PickError, pickStatements } from '@/native/files';
+import { loadMemory, toHistory, type CoachMemory } from '@/native/coach-memory';
 import { fetchAiStatus, type AiStatus } from '@/api/client';
 import { useConsult, type ConsultController } from '@/state/useConsult';
 
@@ -70,6 +79,10 @@ type Session = {
   mapping: MappingTask | null;
   ai: AiStatus | null;
   aiError: string;
+  /** What earlier consultations settled. Null until the first read finishes. */
+  memory: CoachMemory | null;
+  /** Whether that history is allowed to reach the coaches this session. Defaults to off. */
+  shareHistory: boolean;
 
   /* ---- derived, all computed in code ---- */
   cleanupRows: Transaction[];
@@ -95,6 +108,9 @@ type Session = {
   setProfile: (next: Profile) => void;
   setConsent: (next: boolean) => void;
   setIncludeOutliers: (next: boolean) => void;
+  setShareHistory: (next: boolean) => void;
+  /** Re-reads the stored history, after the privacy screen deletes it or a plan is recorded. */
+  reloadMemory: () => void;
   refreshAi: () => void;
   restart: () => void;
 };
@@ -124,6 +140,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [aiError, setAiError] = useState('');
   const [aiNonce, setAiNonce] = useState(0);
+
+  /**
+   * What earlier consultations settled, and whether the user wants it used this time.
+   *
+   * Two separate things on purpose. The memory is loaded whatever happens — the privacy screen
+   * has to be able to report and delete it — but it only reaches `facts` while `shareHistory` is
+   * on, and that switch defaults to off and is asked for separately from the AI consent.
+   */
+  const [memory, setMemory] = useState<CoachMemory | null>(null);
+  const [shareHistory, setShareHistory] = useState(false);
+
+  const reloadMemory = useCallback(() => {
+    void loadMemory().then(setMemory);
+  }, []);
+  useEffect(reloadMemory, [reloadMemory]);
 
   /* ---------------- availability of the paid path ---------------- */
 
@@ -207,6 +238,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [analysis, parsed, adjusted, split, profile, includeOutliers],
   );
 
+  /* The shape of the month, beyond its totals. All counted from the same rows. */
+  const monthly = useMemo(() => monthlyTotals(inPeriod), [inPeriod]);
+  const weekdays = useMemo(() => weekdayDistribution(inPeriod), [inPeriod]);
+  const spread = useMemo(() => unitSpread(inPeriod), [inPeriod]);
+
+  /**
+   * The exclusions already in force, as conditions rather than as the user's own sentences.
+   *
+   * Sending `rule.text` would send whatever they typed; sending the structured effect says the
+   * same thing to an agent without putting free text on the wire.
+   */
+  const appliedRules = useMemo<Facts['appliedRules']>(
+    () =>
+      profile.rules.map((rule) => ({
+        action: EXCLUSION_LABEL[rule.action] as '업무·출장비' | '정산받음',
+        condition: describeRule(rule.when),
+      })),
+    [profile.rules],
+  );
+
   const facts = useMemo<Facts>(
     () =>
       summary
@@ -221,12 +272,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             })),
             repeated: summary.repeated,
             patterns,
+            ...(monthly.length > 1 ? { monthly } : {}),
+            weekdays,
+            unitSpread: spread,
+            // Labels only; the detail sentences stay on the phone.
+            caveats: summary.caveats.map((caveat) => caveat.label),
+            ...(appliedRules?.length ? { appliedRules } : {}),
             keep: [],
+            // Carried over only when the user ticked the second switch — see `shareHistory`.
+            ...(shareHistory && memory ? { history: toHistory(memory) } : {}),
             ...(profile.monthlyIncome ? { monthlyIncome: profile.monthlyIncome } : {}),
             consent,
           }
         : NO_FACTS,
-    [summary, patterns, profile.monthlyIncome, consent],
+    [summary, patterns, monthly, weekdays, spread, appliedRules, shareHistory, memory, profile.monthlyIncome, consent],
   );
 
   const consult = useConsult(facts);
@@ -427,6 +486,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     mapping,
     ai,
     aiError,
+    memory,
+    shareHistory,
     cleanupRows,
     groups,
     adjusted,
@@ -445,6 +506,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setProfile,
     setConsent,
     setIncludeOutliers,
+    setShareHistory,
+    reloadMemory,
     refreshAi: () => setAiNonce((current) => current + 1),
     restart,
   };

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { cadenceLabel, planDiff, priced, samePlan, type Plan, type Proposal } from '../../src/domain/plan';
 import { won } from '../../src/domain/format';
-import { AiError, callJson, getAiStatus } from '../ai/provider';
+import { AiError, AiShapeError, callJson, getAiStatus, schemaInstruction } from '../ai/provider';
 import { appendTrace } from '../ai/trace';
 import { GroundingError } from '../../src/domain/agents/bounds';
 import { buildFallback } from '../../src/domain/agents/fallback';
@@ -14,9 +14,11 @@ import {
   parsePlan,
   planLine,
   readOptions,
+  SCHEMA_BY_ROLE,
   type OptionKind,
 } from '../../src/domain/agents/roles';
-import { InputError, sanitizeConsultRequest, text } from '../../src/domain/agents/sanitize';
+import { verifyObservation } from '../../src/domain/agents/observation';
+import { invalid, InputError, sanitizeConsultRequest, text } from '../../src/domain/agents/sanitize';
 import {
   agentEntries,
   countRole,
@@ -262,13 +264,20 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
   const payload = buildPayload(facts, entries);
   appendTrace({ runId, step, role, event: 'request', input: payload });
 
-  try {
+  /**
+   * One model call and everything we make of it.
+   *
+   * Extracted so it can be run a second time with the validator's own complaint appended. Every
+   * `throw` below is therefore a decision about whether the model can plausibly fix this if told
+   * what was wrong — a plan whose frequency exceeded the observed rate, yes; a budget ceiling, no.
+   */
+  const attempt = async (extraText: string, repaired: boolean): Promise<TurnResult> => {
     const { data, meta } = await callJson({
-      system: buildSystemPrompt(role, facts, extra),
+      job: role,
+      system: buildSystemPrompt(role, facts, extraText, schemaInstruction(role, SCHEMA_BY_ROLE[role])),
       user: JSON.stringify(payload),
-      maxOutputTokens: role === '코치' ? 800 : 600,
     });
-    appendTrace({ runId, step, role, event: 'response', output: data, meta });
+    appendTrace({ runId, step, role, event: 'response', output: data, meta, repaired });
 
     const entry: Entry = { speaker: role, message: '', meta };
     let report: Report | undefined;
@@ -285,8 +294,22 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
       entry.message = text(data.message, '분석가.message');
       // Dropped rather than defaulted when malformed: a finding is treated downstream as an
       // established observation, so a made-up one is worse than none.
+      const offered = Boolean(data.finding && typeof data.finding === 'object');
       const stated = parseFinding(data.finding, facts);
-      if (stated) entry.finding = stated;
+      if (offered && !stated) {
+        throw invalid('분석가.finding: 집계에 없는 카테고리이거나 관찰 문장이 비었습니다.');
+      }
+      if (stated) {
+        /**
+         * The analyst is the one role nothing could check. Its prompt demands a figure, so a
+         * model that cannot find one will produce one — and the strategist is then told to answer
+         * that observation, which turns a single invented number into the stated reason for the
+         * whole plan. Verified against the same rollups the agents were given.
+         */
+        const mismatch = verifyObservation(stated, facts, entries);
+        if (mismatch) throw invalid(`분석가.finding: ${mismatch}`);
+        entry.finding = stated;
+      }
       entry.question = {
         text: text(data.question, '분석가.question', 300),
         ...(options ? { options } : {}),
@@ -379,6 +402,11 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
       }
     }
 
+    /* A turn that only succeeded on the second ask is still an AI turn, but the user is told the
+       first answer was rejected — the same honesty the grounding corrections get. */
+    if (repaired) {
+      notes.push('첫 응답이 검증을 통과하지 못해 같은 역할에 한 번 더 물어 받은 답입니다.');
+    }
     if (notes.length) entry.note = notes.join(' ');
 
     // A role that wants the user's input but did not actually ask anything gets no pause, and a
@@ -409,23 +437,69 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
       ...(remaining === null && !asksUser ? { stopReason: stopReason(after) } : {}),
       runId,
     };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    appendTrace({ runId, step, role, event: 'error', message });
+  };
 
-    // Partial progress is discarded rather than presented as a complete AI consultation.
-    return fallbackTurn(
-      facts,
-      entries,
-      role,
-      error instanceof AiError
-        ? `AI 호출이 실패해 규칙 기반으로 전환했어요. (${message})`
-        : error instanceof GroundingError
-          ? `AI 제안이 실제 집계 범위를 벗어나 규칙 기반으로 전환했어요. (${message})`
-          : error instanceof InputError
-            ? `AI 응답 검증에 실패해 규칙 기반으로 전환했어요. (${message})`
-            : `상담을 이어가지 못해 규칙 기반으로 전환했어요. (${message})`,
-      runId,
-    );
+  try {
+    return await attempt(extra, false);
+  } catch (first) {
+    const reason = message(first);
+
+    /*
+      Only ask again when being told what was wrong could plausibly change the answer. A
+      connection failure, a budget ceiling or a disabled key will fail identically a second time
+      and the retry would cost latency for nothing — `AiShapeError` is the narrow case where the
+      model did reply and the reply was unusable.
+    */
+    const repairable = first instanceof InputError || first instanceof GroundingError || first instanceof AiShapeError;
+    if (!repairable || LIMITS.maxRepairAttempts < 1) return giveUp(facts, entries, role, first, runId);
+
+    appendTrace({ runId, step, role, event: 'repair', reason });
+    try {
+      return await attempt(`${extra} ${repairPrompt(reason)}`, true);
+    } catch (second) {
+      // Two tries, same complaint. The rule-based path is a correct answer, just a plainer one.
+      return giveUp(facts, entries, role, second, runId, reason);
+    }
   }
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * What the model is told on the second ask.
+ *
+ * The validator's own sentence, verbatim. Paraphrasing it would lose exactly the detail that
+ * makes the retry worth making — "주 3회는 실제 이용 빈도(주 약 1회)를 넘습니다" tells the model
+ * which field to move and in which direction, where "형식이 올바르지 않습니다" tells it nothing.
+ */
+const repairPrompt = (reason: string) =>
+  `직전 응답이 시스템 검증에서 거부되었습니다: "${reason}" ` +
+  '같은 형식으로 다시 답하되 이 지적을 반드시 해소하세요. 다른 부분은 그대로 두고, 문제가 된 값만 고치세요.';
+
+/** Ends the turn on the rule-based path, naming what actually went wrong. */
+function giveUp(
+  facts: Facts,
+  entries: Entry[],
+  role: Role,
+  error: unknown,
+  runId: string,
+  firstReason?: string,
+): TurnResult {
+  const detail = message(error);
+  appendTrace({ runId, role, event: 'error', message: detail, firstReason });
+
+  // Partial progress is discarded rather than presented as a complete AI consultation.
+  const head =
+    error instanceof AiShapeError
+      ? 'AI 응답을 쓸 수 없어'
+      : error instanceof AiError
+        ? 'AI 호출이 실패해'
+        : error instanceof GroundingError
+          ? 'AI 제안이 실제 집계 범위를 벗어나'
+          : error instanceof InputError
+            ? 'AI 응답 검증에 실패해'
+            : '상담을 이어가지 못해';
+
+  const retried = firstReason ? ' 한 번 더 물어봤지만 같은 문제가 반복됐어요.' : '';
+  return fallbackTurn(facts, entries, role, `${head} 규칙 기반으로 전환했어요.${retried} (${detail})`, runId);
 }

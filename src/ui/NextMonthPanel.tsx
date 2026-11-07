@@ -10,6 +10,7 @@ import { mergeResults, ParseError, parseTransactionFiles } from '@/domain/parse-
 import { comparePeriods, evaluatePlan, type Plan, type PlanOutcome } from '@/domain/plan';
 import { analyzeTransactions, type Analysis } from '@/domain/transactions';
 import { PickError, pickStatements } from '@/native/files';
+import { rememberOutcome } from '@/native/coach-memory';
 import { space } from '@/theme/tokens';
 
 /**
@@ -29,7 +30,16 @@ const OUTCOME: Record<PlanOutcome, { label: string; glyph: string; tone: 'pine' 
   missed: { label: '아직 안 줄었어요', glyph: '→', tone: 'clay' },
 };
 
-export function NextMonthPanel({ before, plan }: { before: Analysis; plan: Plan | null }) {
+export function NextMonthPanel({
+  before,
+  plan,
+  onRecorded,
+}: {
+  before: Analysis;
+  plan: Plan | null;
+  /** Called after an outcome has been written, so the privacy screen's counts stay honest. */
+  onRecorded?: () => void;
+}) {
   const [after, setAfter] = useState<Analysis | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -53,8 +63,20 @@ export function NextMonthPanel({ before, plan }: { before: Analysis; plan: Plan 
         );
       }
       const merged = mergeResults(ok);
-      setAfter(analyzeTransactions(merged.transactions));
+      const analysis = analyzeTransactions(merged.transactions);
+      setAfter(analysis);
       setNames(merged.files);
+
+      /*
+        The one place a promise meets a measurement. Recorded against the plan it was made for so
+        the next consultation opens knowing whether the last one worked — which is the difference
+        between coaching and a monthly horoscope.
+      */
+      if (plan) {
+        const row = comparePeriods(before, analysis, [plan]).find((item) => item.category === plan.category);
+        const verdict = row ? evaluatePlan(row) : null;
+        if (row && verdict) void rememberOutcome(plan.category, row.actualReduction, verdict).then(onRecorded);
+      }
     } catch (cause) {
       setError(
         cause instanceof ParseError || cause instanceof PickError ? cause.message : '파일을 읽지 못했습니다.',

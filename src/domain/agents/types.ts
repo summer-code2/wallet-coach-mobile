@@ -30,6 +30,31 @@ export const ROLE_BLURB: Record<Role, string> = {
 };
 
 /**
+ * What earlier consultations established, carried forward.
+ *
+ * Deliberately small and all of it derived from things the user did: a category they refused to
+ * cut, an approach they turned down, a plan they were given, and whether the next month's
+ * statement showed it working. No free text they typed is kept — `refused.how` is the plan's own
+ * action sentence, which the app wrote.
+ */
+export type ConsultHistory = {
+  /** Categories protected in past sessions. Merged into `keep` before any agent sees it. */
+  keep: string[];
+  /** Plans the user declined, so the same one is not offered again. */
+  refused: { category: string; action: string }[];
+  /** Past plans and what actually happened, newest last. */
+  outcomes: {
+    category: string;
+    action: string;
+    /** The plan's monthly target, as computed by `calculateSavings`. */
+    targetMonthly: number;
+    /** What the next statement actually showed, when it was uploaded. */
+    actualReduction?: number;
+    verdict?: 'achieved' | 'improved' | 'missed';
+  }[];
+};
+
+/**
  * What the agents are allowed to know. Every field is computed from the parsed file in code —
  * nothing here was produced by a model, and raw rows and merchant names are not included.
  */
@@ -47,8 +72,44 @@ export type Facts = {
    * agent observe "하루에 두 번 가신 날이 12일" instead of restating the total back at the user.
    */
   patterns: CategoryPattern[];
+  /**
+   * Spending by calendar month, oldest first.
+   *
+   * The analyst could previously only describe a single period, so "배달이 지난달보다 두 배"
+   * was not an observation it could make however many months were uploaded. Months are coarser
+   * than dates, so this says nothing about any individual purchase.
+   */
+  monthly?: { month: string; total: number; count: number }[];
+  /** Occurrences and spend by day of week, Sunday first. Null-safe: absent on old clients. */
+  weekdays?: { day: number; label: string; count: number; total: number }[];
+  /**
+   * Per-category spread of what one occurrence costs.
+   *
+   * The mean alone is what let a single 67,400원 grocery run drag a category's "1회평균" up to a
+   * figure the user never actually pays twice. The median is what they typically pay; p90 is the
+   * ceiling a plan should not quietly assume.
+   */
+  unitSpread?: { category: string; median: number; p90: number }[];
+  /** What the app already knows is unreliable about this data, so the coach can say so. */
+  caveats?: string[];
+  /**
+   * Exclusions the user has already set up, as conditions rather than as their own sentences.
+   *
+   * Without this the strategist happily proposes cutting 주유 for someone who has already told
+   * the app that every petrol payment is a work expense. The user's free text is deliberately
+   * not sent — only the structured effect of the rule.
+   */
+  appliedRules?: { action: '업무·출장비' | '정산받음'; condition: string }[];
   /** Categories the user said they will not give up. The strategist may never target these. */
   keep: string[];
+  /**
+   * What previous consultations settled, when the user chose to carry it over.
+   *
+   * Opt-in and separate from the AI consent: agreeing to send this month's category totals is
+   * not agreeing to send a history of what you promised and failed to do. Absent unless the user
+   * ticks the second switch on 소비 분석.
+   */
+  history?: ConsultHistory;
   /**
    * The category the user chose to work on, derived from their own answer.
    *

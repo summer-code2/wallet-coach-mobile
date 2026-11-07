@@ -51,4 +51,21 @@ export const LIMITS = {
    * second is a loop.
    */
   maxJudgementRejections: 1,
+
+  /**
+   * How many times one role may be asked again within a single turn after its answer failed
+   * validation.
+   *
+   * One. The failures worth retrying are specific and usually self-correcting — a plan whose
+   * frequency exceeded the observed rate, a finding quoting a number that is not in the data, a
+   * reply cut off mid-JSON — and the retry carries the validator's own complaint, so the model is
+   * told exactly what to fix rather than asked to try again blindly. Before this existed a single
+   * such failure discarded a whole four-role run and the user got a rule-based plan with an
+   * "AI 미사용" badge, which reads as the product being broken rather than as one bad response.
+   *
+   * Not two: a second repair doubles the cost of the most expensive turns for a model that has
+   * already ignored a direct correction, and the rule-based path is a correct answer, just a
+   * plainer one.
+   */
+  maxRepairAttempts: 1,
 } as const;

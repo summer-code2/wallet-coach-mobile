@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
+import { rememberKeep, rememberPlan } from '@/native/coach-memory';
 import { Button } from '@/ui/Button';
 import { CollaborationTrail } from '@/ui/CollaborationTrail';
 import { Disclosure } from '@/ui/Disclosure';
@@ -32,7 +34,23 @@ import { space } from '@/theme/tokens';
  * a phone that is all most people will read.
  */
 export default function ReportRoute() {
-  const { consult, summary, analysis, patterns, restart } = useSession();
+  const { consult, summary, analysis, patterns, restart, facts, reloadMemory } = useSession();
+
+  /**
+   * Records what this consultation settled, once it has actually settled it.
+   *
+   * Written when the report first appears with a finished plan — not when the strategist proposes
+   * one, because a proposal the reviewer sends back is not something the user agreed to. The
+   * protected categories are stored alongside it so next month opens knowing what not to touch.
+   */
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (recorded.current || !consult.plan || consult.waitingFor !== 'done') return;
+    recorded.current = true;
+    void rememberPlan(consult.plan)
+      .then(() => rememberKeep(facts.keep))
+      .then(reloadMemory);
+  }, [consult.plan, consult.waitingFor, facts.keep, reloadMemory]);
 
   if (!summary || !analysis) {
     return (
@@ -228,7 +246,7 @@ export default function ReportRoute() {
         ) : null}
 
         {/* 6 — did it actually work. The only place 실제 감소액 appears. */}
-        <NextMonthPanel before={analysis} plan={plan ?? null} />
+        <NextMonthPanel before={analysis} plan={plan ?? null} onRecorded={reloadMemory} />
 
         <Disclosure summary="이 진단의 한계">
           <View style={{ gap: space.sm }}>

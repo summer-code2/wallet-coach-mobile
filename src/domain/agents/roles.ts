@@ -23,7 +23,20 @@ export const ROLE_GUIDANCE: Record<Role, string> = {
     '입력에 없는 거래나 원인을 지어내지 마세요. bands가 null이면 시간대 이야기는 꺼내지 마세요 — 그 명세서에는 시각이 없습니다. ' +
     '질문은 관찰한 패턴에 바로 이어지는 것이어야 합니다. 막연히 "상황을 알려주세요"라고 묻지 마세요. ' +
     '사용자가 이미 답한 것을 다른 말로 바꿔서 다시 묻지 마세요. ' +
-    '줄일 대상은 당신이 정하지 않습니다.',
+    '줄일 대상은 당신이 정하지 않습니다. ' +
+    // The four inputs added for this role. Named explicitly because a field the prompt does not
+    // mention is a field the model does not look at, however neatly it sits in the JSON.
+    '"월별추이"가 있으면 늘었는지 줄었는지를 먼저 보세요 — 지난달과의 비교는 총액보다 훨씬 쓸모 있는 관찰입니다. ' +
+    '"요일별"이 있으면 특정 요일에 몰렸는지 보세요. ' +
+    '"1회금액분포"의 중앙값은 이 사람이 보통 내는 돈이고 1회평균은 큰 결제 하나에 끌려갑니다. ' +
+    '둘이 많이 다르면 중앙값으로 말하세요. ' +
+    '"데이터주의"에 적힌 항목이 있으면 단정적으로 말하지 말고 그 한계를 전제로 두세요. ' +
+    // Two failure modes this role is prone to, stated as prohibitions.
+    '인용하는 숫자는 반드시 입력에 실제로 있는 값이어야 합니다. 어림짐작으로 숫자를 만들지 마세요 — ' +
+    '시스템이 집계와 대조해서 맞지 않으면 되돌려보냅니다. ' +
+    '원인을 단정하지 마세요. "스트레스 때문에", "바빠서" 같은 추정은 데이터에 없습니다. 그건 묻는 것이지 ' +
+    '말하는 것이 아닙니다. ' +
+    '"요즘 젊은 사람들은", "보통 이 정도면" 같은 일반화도 쓰지 마세요. 이 사람의 내역만 말하세요.',
 
   전략가:
     '분석가가 짚은 패턴과 사용자가 한 말을 근거로, 실천 가능한 절약 행동 하나를 제안하세요. ' +
@@ -35,7 +48,15 @@ export const ROLE_GUIDANCE: Record<Role, string> = {
     'action 문구에 적는 횟수와 기간은 cadence·frequency와 반드시 일치해야 합니다. ' +
     'action이 "집에서 만들어 먹기", "대신 걸어가기"처럼 더 싼 대체 수단을 전제한다면 replacementCost를 반드시 0보다 크게 쓰세요. ' +
     '대체 수단이 공짜인 경우는 거의 없고, 0으로 두면 절감액이 부풀려져 시스템이 반려합니다. 그냥 건너뛰는 행동일 때만 0입니다. ' +
-    '절약 금액은 계산하지 마세요. 금액은 시스템이 계산합니다.',
+    '절약 금액은 계산하지 마세요. 금액은 시스템이 계산합니다. ' +
+    // One plan, not a programme. A list of three things is a list nobody starts.
+    '제안은 바로 실천할 수 있는 행동 하나입니다. 여러 가지를 한꺼번에 제안하지 마세요. ' +
+    '"줄여보세요", "관리해보세요"처럼 무엇을 하라는 건지 알 수 없는 말 대신, 언제 무엇을 어떻게 할지 적으세요. ' +
+    // The three things the user has already told us, which were previously ignored.
+    '"지킬소비"에 있는 것은 절대 건드리지 마세요. ' +
+    '"이미제외중"에 있는 소비는 사용자가 이미 자기 소비가 아니라고 정리한 것입니다. 그걸 줄이라고 하지 마세요. ' +
+    '"지난상담"이 있으면 "거절한방법"은 다시 꺼내지 말고, "지난계획결과"가 줄지 않음이면 같은 강도로 다시 제안하지 마세요. ' +
+    'unitAmount는 "1회금액분포"의 중앙값에 가깝게 쓰는 편이 안전합니다 — 평균은 큰 결제 하나에 끌려갑니다.',
 
   // The reviewer used to reject sound proposals with "the user wants to keep 카페, so cutting
   // 배달 is inappropriate" — a non sequitur. The grounds are now enumerated, and the verdict
@@ -51,7 +72,11 @@ export const ROLE_GUIDANCE: Record<Role, string> = {
     '위 넷과 별개로, 수치는 맞지만 이 사람이 실제로 지키기 어려워 보이는 계획이라면 "지속가능성우려"를 true로 쓰고 ' +
     '"우려근거"에 그 이유를 사용자가 한 말이나 소비패턴의 수치를 들어 한 문장으로 쓰세요. ' +
     '예: 평일에만 쓰는 소비인데 주말까지 줄이라고 하거나, 하루 두 번 쓰던 것을 한 번에 0회로 줄이라고 하는 경우. ' +
-    '근거를 댈 수 없으면 false로 두세요.',
+    '근거를 댈 수 없으면 false로 두세요. ' +
+    // The rejection has to be actionable: the strategist is told to change a value, so name it.
+    'reason에는 "부적절합니다" 같은 평가가 아니라 어느 값을 어떤 값으로 바꿔야 하는지 적으세요. ' +
+    '예: "frequency를 주 3회에서 주 1회로", "replacementCost를 0에서 1,500원으로". ' +
+    '"지난상담"의 "지난계획결과"가 있으면, 같은 카테고리에서 이미 실패한 것과 같은 강도의 제안인지도 보세요.',
 
   코치:
     '지금까지의 분석·제안·검토를 사용자가 읽을 최종 결론으로 정리하세요. ' +
@@ -71,7 +96,13 @@ export const ROLE_GUIDANCE: Record<Role, string> = {
     'message와 diagnosis에는 사용자가 한 말이나 관찰된 수치를 반드시 하나 이상 넣으세요. ' +
     '누구에게나 할 수 있는 조언("소비 계획을 잘 세워보세요", "작은 변화가 큰 절약으로", "절약 습관을 들여보세요")은 금지입니다. ' +
     '왜 하필 이 행동을 골랐는지가 문장에 드러나야 합니다. ' +
-    '금액은 절대 계산하거나 언급하지 마세요. 금액은 시스템이 계산합니다.',
+    '금액은 절대 계산하거나 언급하지 마세요. 금액은 시스템이 계산합니다. ' +
+    // The report is the only thing most users read, so its register matters.
+    '어려운 말을 쓰지 마세요. "지출 최적화", "소비 패턴 개선", "가처분소득" 같은 말 대신 ' +
+    '"한 달에 얼마가 남는다", "이번 주에 두 번만" 처럼 바로 그림이 그려지는 말로 쓰세요. ' +
+    'firstStep은 오늘 안에 끝나는 한 가지여야 합니다. "계획을 세워보세요"는 오늘 할 일이 아닙니다. ' +
+    '검토를 통과한 제안의 category·cadence·frequency·unitAmount·replacementCost는 당신이 바꿀 값이 아닙니다. ' +
+    '바꾸면 아무도 검토하지 않은 계획이 최종안이 됩니다.',
 };
 
 // Field meanings are spelled out because the names alone were ambiguous: the model read
@@ -133,7 +164,13 @@ export const SCHEMA_BY_ROLE: Record<Role, string> = {
     '"message": 사용자에게 건네는 마무리 한 문장}',
 };
 
-export function buildSystemPrompt(role: Role, facts: Facts, extra: string): string {
+/**
+ * @param schemaLine How to describe the required JSON shape. Defaults to the prose schema below.
+ *   When the caller is talking to a model that enforces a real JSON Schema, it passes a short
+ *   line instead — repeating a hand-written schema next to an enforced one is a second source of
+ *   truth, and the two drift.
+ */
+export function buildSystemPrompt(role: Role, facts: Facts, extra: string, schemaLine?: string): string {
   return [
     `당신은 소비 코칭 팀의 ${role}입니다. 사용자와 직접 대화하고 있습니다.`,
     ROLE_GUIDANCE[role],
@@ -146,7 +183,7 @@ export function buildSystemPrompt(role: Role, facts: Facts, extra: string): stri
       ? `사용자가 지키겠다고 한 소비(${facts.keep.join(', ')})는 절대 줄이라고 제안하지 마세요.`
       : '',
     extra,
-    `JSON 형식으로만 답하세요: ${SCHEMA_BY_ROLE[role]}`,
+    schemaLine ?? `JSON 형식으로만 답하세요: ${SCHEMA_BY_ROLE[role]}`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -201,8 +238,56 @@ export function buildPayload(facts: Facts, entries: Entry[]) {
       주말: item.weekendCount,
       시간대: item.bands ? item.bands.map((band) => ({ 때: band.label, 횟수: band.count, 금액: band.total })) : null,
     })),
+    // Trend, day-of-week shape and the spread of a single purchase. All counted from the rows.
+    ...(facts.monthly?.length ? { 월별추이: facts.monthly } : {}),
+    ...(facts.weekdays?.some((row) => row.count > 0)
+      ? { 요일별: facts.weekdays.map((row) => ({ 요일: row.label, 횟수: row.count, 금액: row.total })) }
+      : {}),
+    ...(facts.unitSpread?.length
+      ? {
+          '1회금액분포': facts.unitSpread.map((row) => ({
+            category: row.category,
+            중앙값: row.median,
+            상위10퍼센트: row.p90,
+          })),
+        }
+      : {}),
+    // What the app already knows is shaky about this data, so nobody states it with confidence.
+    ...(facts.caveats?.length ? { 데이터주의: facts.caveats } : {}),
+    // Exclusions already in force, so a plan is not proposed for money the user has written off.
+    ...(facts.appliedRules?.length
+      ? { 이미제외중: facts.appliedRules.map((rule) => `${rule.condition} → ${rule.action}`) }
+      : {}),
     지킬소비: facts.keep,
+    ...(facts.history ? { 지난상담: historyBlock(facts.history) } : {}),
     대화: transcript(entries),
+  };
+}
+
+/**
+ * Past consultations, rendered for the prompt.
+ *
+ * Only present when the user opted in. Phrased as outcomes rather than as a transcript: what the
+ * agents need is "this was tried and it did not work", not a replay of an old conversation.
+ */
+function historyBlock(history: NonNullable<Facts['history']>) {
+  const VERDICT: Record<string, string> = { achieved: '목표 달성', improved: '줄긴 했음', missed: '줄지 않음' };
+  return {
+    ...(history.keep.length ? { 지난번지킨소비: history.keep } : {}),
+    ...(history.refused.length
+      ? { 거절한방법: history.refused.map((item) => `${item.category}: ${item.action}`) }
+      : {}),
+    ...(history.outcomes.length
+      ? {
+          지난계획결과: history.outcomes.slice(-3).map((item) => ({
+            category: item.category,
+            계획: item.action,
+            월목표: item.targetMonthly,
+            ...(item.actualReduction !== undefined ? { 실제감소: item.actualReduction } : {}),
+            ...(item.verdict ? { 판정: VERDICT[item.verdict] ?? item.verdict } : {}),
+          })),
+        }
+      : {}),
   };
 }
 

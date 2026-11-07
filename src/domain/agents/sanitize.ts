@@ -2,7 +2,7 @@ import { priced, type Cadence, type Proposal } from '../plan';
 import { TIME_BAND_LABEL, type TimeBand } from '../transactions';
 import type { BandCount, CategoryPattern } from '../patterns';
 import { LIMITS } from './limits';
-import { ROLES, type ConsultState, type Entry, type Facts, type Role } from './types';
+import { ROLES, type ConsultHistory, type ConsultState, type Entry, type Facts, type Role } from './types';
 
 /**
  * The consultation is stateless on the server: the client posts the whole blackboard back each
@@ -106,10 +106,65 @@ export function sanitizeFacts(raw: unknown): Facts {
       })
     : [];
 
+  /*
+    The fields added for richer coaching. All of them are aggregates the client computed from
+    rows it already holds, and all of them are optional: a client that omits one simply gives the
+    agents less to work with, which must never be an error. Every one is capped and shape-checked
+    here for the same reason as the rest — the caller is the user's phone, not a trusted peer.
+  */
+  const monthly = Array.isArray(input.monthly)
+    ? input.monthly.slice(0, 36).flatMap((item) => {
+        const row = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+        if (!row || typeof row.month !== 'string' || !/^\d{4}-\d{2}$/.test(row.month)) return [];
+        return [{ month: row.month, total: whole(row.total, 1e12), count: whole(row.count, 1e7) }];
+      })
+    : [];
+
+  const weekdays = Array.isArray(input.weekdays)
+    ? input.weekdays.slice(0, 7).flatMap((item) => {
+        const row = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+        if (!row || typeof row.day !== 'number' || row.day < 0 || row.day > 6) return [];
+        if (typeof row.label !== 'string' || row.label.length > 4) return [];
+        return [{ day: row.day, label: row.label, count: whole(row.count, 1e7), total: whole(row.total, 1e12) }];
+      })
+    : [];
+
+  const unitSpread = Array.isArray(input.unitSpread)
+    ? input.unitSpread.slice(0, 20).flatMap((item) => {
+        const row = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+        if (!row || typeof row.category !== 'string' || !known.has(row.category)) return [];
+        return [{ category: row.category, median: whole(row.median, 1e12), p90: whole(row.p90, 1e12) }];
+      })
+    : [];
+
+  const caveats = Array.isArray(input.caveats)
+    ? input.caveats
+        .filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+        .slice(0, 10)
+        .map((item) => redact(item.trim()).slice(0, 120))
+    : [];
+
+  const appliedRules: NonNullable<Facts['appliedRules']> = Array.isArray(input.appliedRules)
+    ? input.appliedRules.slice(0, 10).flatMap((item): NonNullable<Facts['appliedRules']> => {
+        const row = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+        if (!row) return [];
+        const action = row.action;
+        if (action !== '업무·출장비' && action !== '정산받음') return [];
+        if (typeof row.condition !== 'string' || !row.condition.trim()) return [];
+        return [{ action, condition: redact(row.condition.trim()).slice(0, 120) }];
+      })
+    : [];
+
   return {
     periodDays: bounded(input.periodDays, 1, 3650, 30),
     fileCount: bounded(input.fileCount, 1, 50, 1),
     categories,
+    ...(monthly.length ? { monthly } : {}),
+    ...(weekdays.length ? { weekdays } : {}),
+    ...(unitSpread.length ? { unitSpread } : {}),
+    ...(caveats.length ? { caveats } : {}),
+    ...(appliedRules.length ? { appliedRules } : {}),
+    ...(sanitizeHistory(input.history, known) ?? {}),
     repeated: rollups(input.repeated, 'repeated').map(({ category, count, total }) => ({ category, count, total })),
     patterns,
     keep,
@@ -119,6 +174,59 @@ export function sanitizeFacts(raw: unknown): Facts {
         : undefined,
     consent: input.consent === true,
   };
+}
+
+/**
+ * The carried-over history, checked as hard as anything else that arrives from the client.
+ *
+ * It is the most sensitive block in the request — it describes what this person promised and
+ * whether they kept it — so it is capped tightly, stripped of anything that is not one of the
+ * shapes the prompt renders, and only ever reaches the model when the user ticked the second
+ * switch. Categories that are not in this statement are dropped: they could only confuse.
+ */
+function sanitizeHistory(raw: unknown, known: Set<string>): { history: ConsultHistory } | null {
+  const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  if (!input) return null;
+
+  const keep = Array.isArray(input.keep)
+    ? [...new Set(input.keep.filter((item): item is string => typeof item === 'string'))]
+        .filter((item) => known.has(item))
+        .slice(0, 12)
+    : [];
+
+  const refused = Array.isArray(input.refused)
+    ? input.refused.slice(0, 10).flatMap((item) => {
+        const row = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+        if (!row || typeof row.category !== 'string' || typeof row.action !== 'string') return [];
+        if (!row.action.trim()) return [];
+        return [{ category: row.category, action: redact(row.action.trim()).slice(0, 200) }];
+      })
+    : [];
+
+  const outcomes: ConsultHistory['outcomes'] = Array.isArray(input.outcomes)
+    ? input.outcomes.slice(-10).flatMap((item): ConsultHistory['outcomes'] => {
+        const row = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+        if (!row || typeof row.category !== 'string' || typeof row.action !== 'string') return [];
+        const verdict =
+          row.verdict === 'achieved' || row.verdict === 'improved' || row.verdict === 'missed' ? row.verdict : undefined;
+        return [
+          {
+            category: row.category,
+            action: redact(row.action.trim()).slice(0, 200),
+            targetMonthly: typeof row.targetMonthly === 'number' && Number.isFinite(row.targetMonthly)
+              ? Math.max(0, Math.round(row.targetMonthly))
+              : 0,
+            ...(typeof row.actualReduction === 'number' && Number.isFinite(row.actualReduction)
+              ? { actualReduction: Math.round(row.actualReduction) }
+              : {}),
+            ...(verdict ? { verdict } : {}),
+          },
+        ];
+      })
+    : [];
+
+  if (!keep.length && !refused.length && !outcomes.length) return null;
+  return { history: { keep, refused, outcomes } };
 }
 
 function sanitizeProposal(raw: unknown, label: string): Proposal {
@@ -391,7 +499,10 @@ export function sanitizeConsultRequest(raw: unknown): ConsultState {
   const entries = sanitizeEntries(input.entries);
 
   const names = facts.categories.map((item) => item.category);
-  const keep = [...new Set([...facts.keep, ...inferKeep(entries, names)])];
+  /* Three sources, all re-derived here rather than trusted: what the client sent, what the user
+     said in this conversation, and what they protected in an earlier one. A category only has to
+     be claimed once to stay protected. */
+  const keep = [...new Set([...facts.keep, ...inferKeep(entries, names), ...(facts.history?.keep ?? [])])];
   // Derived here, never taken from the caller: the client could omit or forge it.
   const target = inferTarget(entries, names, keep);
 

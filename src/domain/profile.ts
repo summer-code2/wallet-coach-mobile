@@ -1,4 +1,4 @@
-import { isWeekend, timeBand, type TimeBand, type Transaction } from './transactions';
+import { isWeekend, timeBand, TIME_BAND_LABEL, type TimeBand, type Transaction } from './transactions';
 
 /**
  * The few things the statement cannot tell us and only the user can.
@@ -47,6 +47,33 @@ export type Rule = {
   when: RuleWhen;
   action: Exclusion;
 };
+
+/**
+ * A rule's conditions in words, without the sentence the user typed.
+ *
+ * Used where a rule has to be described to something other than its author: the agents are told
+ * what the user has already excluded so they stop proposing cuts to it, and that is a fact about
+ * the data, not a quote. Keeping the two apart is what lets the structured effect be sent while
+ * the free text stays on the phone.
+ */
+export function describeRule(when: RuleWhen): string {
+  const won = (value: number) => `${value.toLocaleString('ko-KR')}원`;
+  const parts: string[] = [];
+
+  if (when.dayType) parts.push(when.dayType === 'weekend' ? '주말' : '평일');
+  if (when.bands?.length) parts.push(when.bands.map((band) => TIME_BAND_LABEL[band]).join('·'));
+  if (when.categories?.length) parts.push(when.categories.join('·'));
+  if (when.merchantContains) parts.push(`가맹점명에 "${when.merchantContains}" 포함`);
+  if (when.minAmount !== undefined && when.maxAmount !== undefined) {
+    parts.push(`${won(when.minAmount)}~${won(when.maxAmount)}`);
+  } else if (when.minAmount !== undefined) {
+    parts.push(`${won(when.minAmount)} 초과`);
+  } else if (when.maxAmount !== undefined) {
+    parts.push(`${won(when.maxAmount)} 이하`);
+  }
+
+  return parts.length ? parts.join(' · ') : '조건 없음';
+}
 
 export function matchesRule(transaction: Transaction, rule: Rule): boolean {
   const { when } = rule;
