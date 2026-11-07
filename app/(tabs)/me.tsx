@@ -11,6 +11,7 @@ import { won } from '@/domain/format';
 import { dictionarySize } from '@/native/dictionary';
 import { loadMemory, type CoachMemory } from '@/native/coach-memory';
 import { useSession } from '@/state/session';
+import { useFirstRun } from '@/state/firstRun';
 import { color, GUTTER, space } from '@/theme/tokens';
 
 /**
@@ -23,6 +24,7 @@ import { color, GUTTER, space } from '@/theme/tokens';
 export default function MeRoute() {
   const insets = useSafeAreaInsets();
   const { profile, setProfile, ai, aiError } = useSession();
+  const { reset: resetIntro } = useFirstRun();
   const [income, setIncome] = useState(profile.monthlyIncome ? String(profile.monthlyIncome) : '');
   const [memory, setMemory] = useState<CoachMemory | null>(null);
   const [taught, setTaught] = useState<number | null>(null);
@@ -151,6 +153,17 @@ export default function MeRoute() {
 
       <ListGroup label="앱 정보">
         <Row title="줄줄 새는 내 지갑, 이제 그만 닫을 시간" detail="버전 1.0.0 · 로그인 없이 사용합니다" />
+        {/* The introduction is shown once and then never again, which makes it the one screen
+            nobody can check after the first launch. This is how you get back to it. */}
+        <Row
+          icon="sparkle"
+          title="앱 소개 다시 보기"
+          detail="처음 실행했을 때 본 3장을 다시 봅니다"
+          onPress={() => {
+            void resetIntro();
+            router.replace('/onboarding');
+          }}
+        />
         <Row
           title="오픈소스 라이선스"
           detail="Expo · React Native · SheetJS 외"

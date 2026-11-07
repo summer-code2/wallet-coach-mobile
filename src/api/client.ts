@@ -57,9 +57,9 @@ export class ApiError extends Error {}
 /** Longer than a page load because a consultation turn waits on a model. */
 const TIMEOUT_MS = 40_000;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, timeoutMs: number = TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
   try {
@@ -119,3 +119,17 @@ export const postConsultTurn = <T>(body: unknown) =>
 
 export const postCleanupAssist = <T>(body: unknown) =>
   request<T>('/api/cleanup/assist', { method: 'POST', body: JSON.stringify(body) });
+
+/**
+ * Is the coaching server there at all?
+ *
+ * Asked before the first turn of a consultation, with a short fuse. A model turn legitimately
+ * takes tens of seconds, so the turn timeout has to be generous — but when the server is simply
+ * not reachable (not started, or on a network the phone cannot see, which is what a `--tunnel`
+ * session does to a LAN address), waiting 40 seconds to say so reads as a hang. This answers in
+ * four, and the error it throws names the address being tried so the user has something to act
+ * on rather than a shrug.
+ */
+const PING_TIMEOUT_MS = 4_000;
+
+export const pingServer = () => request<{ ok: boolean }>('/api/health', undefined, PING_TIMEOUT_MS);

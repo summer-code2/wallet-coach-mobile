@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { postConsultTurn } from '@/api/client';
+import { pingServer, postConsultTurn } from '@/api/client';
 import type { Entry, Facts, Report, Role, TurnResult } from '@/domain/agents/types';
 
 /**
@@ -61,6 +61,18 @@ export function useConsult(facts: Facts): ConsultController {
    * because the check has to be true *now*, not after the next render.
    */
   const inFlight = useRef(false);
+  /**
+   * Whether the opening turn has been asked for at all.
+   *
+   * `start` is called from an effect on the 상담 screen, and the session context hands that
+   * screen a fresh object on every render, so the effect re-runs constantly. The blackboard is
+   * still empty after a *failed* first turn, so a "is the board empty" check alone let the screen
+   * ask again the moment the failure landed — measured in the browser, 205 requests in ten
+   * seconds, each one wiping the error message before it could be read. That is what the endless
+   * "첫 질문을 준비하고 있어요" was. This ref is the thing that only happens once; `reset` clears
+   * it when a new consultation legitimately begins.
+   */
+  const started = useRef(false);
   /** The turns as the network sees them, so a request never reads a stale closure. */
   const board = useRef<Entry[]>([]);
   /* Held in a ref so editing the profile mid-consultation does not rebuild `take` and retrigger
@@ -79,6 +91,9 @@ export function useConsult(facts: Facts): ConsultController {
     setState((current) => ({ ...current, entries, busy: true, error: '' }));
 
     try {
+      /* Before the first turn only: is the server even reachable? A model turn is allowed tens of
+         seconds, but an unreachable host should not spend that budget before saying so. */
+      if (entries.length === 0) await pingServer();
       const payload = await postConsultTurn<TurnResult>({ facts: latestFacts.current, entries });
       const next = [...entries, payload.entry];
       board.current = next;
@@ -106,7 +121,9 @@ export function useConsult(facts: Facts): ConsultController {
   }, []);
 
   const start = useCallback(() => {
-    if (board.current.length === 0 && !inFlight.current) void take([]);
+    if (started.current || inFlight.current || board.current.length > 0) return;
+    started.current = true;
+    void take([]);
   }, [take]);
 
   const answer = useCallback(
@@ -118,12 +135,14 @@ export function useConsult(facts: Facts): ConsultController {
     [take],
   );
 
+  /** The user asking again, by hand. Unlike `start` this is allowed to repeat — they tapped it. */
   const retry = useCallback(() => void take([]), [take]);
 
   const reset = useCallback(() => {
     // A request already in flight is left to settle; its result is dropped, because the next
     // consultation starts from an empty blackboard either way.
     board.current = [];
+    started.current = false;
     setState(initial);
   }, []);
 

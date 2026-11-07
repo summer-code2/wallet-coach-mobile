@@ -43,9 +43,12 @@ export default function ConsultRoute() {
   }, [consult.entries.length, consult.busy]);
 
   // Opening this screen is what starts the consultation; a reopen must not start a second one.
+  /* Depends on the function, not on the controller object: the session context rebuilds that
+     object on every render, and depending on it ran this effect — and the opening request —
+     over and over. */
   useEffect(() => {
     consult.start();
-  }, [consult]);
+  }, [consult.start]);
 
   const lastAgent = [...consult.entries].reverse().find((entry) => entry.speaker !== 'user');
   const question = consult.waitingFor === 'user' ? lastAgent?.question : undefined;
