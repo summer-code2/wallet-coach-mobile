@@ -1,0 +1,133 @@
+/**
+ * Classifies a transaction by merchant name.
+ *
+ * Many Korean card statements — 현대카드's 이용대금명세서 among them — carry no 업종/분류
+ * column at all, so without this every transaction lands in 미분류 and the coaching has
+ * nothing to work with.
+ *
+ * Deliberately conservative: an unrecognised merchant stays 미분류 so the app can ask the
+ * user instead of guessing. Matching happens on the merchant string only; nothing here is
+ * logged or sent anywhere.
+ */
+
+export const CATEGORIES = [
+  '카페',
+  '배달',
+  '외식',
+  '편의점',
+  '장보기',
+  '교통',
+  '주유',
+  '구독',
+  '쇼핑',
+  '의료',
+  '통신',
+  '문화',
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+
+/** Keyword lists, matched against the normalized merchant name. Order matters: first hit wins. */
+const KEYWORDS: [Category, string[]][] = [
+  // 배달 and 구독 come first: 쿠팡이츠 must not be caught by 쿠팡, 쿠팡플레이 likewise.
+  ['배달', ['배달의민족', '배민', '요기요', '쿠팡이츠', '땡겨요', '배달']],
+  [
+    '구독',
+    [
+      '넷플릭스', 'netflix', '유튜브', 'youtube', '멜론', 'melon', '스포티파이', 'spotify',
+      '왓챠', '웨이브', 'wavve', '티빙', 'tving', '디즈니', 'disney', '쿠팡플레이',
+      'icloud', 'apple.com', '구글', 'google', 'openai', 'chatgpt', '어도비', 'adobe',
+      '밀리의서재', '리디', '지니뮤직', '정기구독', '구독료',
+    ],
+  ],
+  [
+    '카페',
+    [
+      '스타벅스', 'starbucks', '투썸', '이디야', '메가커피', '메가엠지씨', '빽다방', '컴포즈',
+      '할리스', '파스쿠찌', '폴바셋', '블루보틀', '탐앤탐스', '공차', '커피', 'coffee', '카페',
+    ],
+  ],
+  [
+    '편의점',
+    ['gs25', '지에스25', 'cu편의점', '씨유', '세븐일레븐', '7eleven', '이마트24', '미니스톱', '편의점'],
+  ],
+  [
+    '장보기',
+    [
+      '이마트', '홈플러스', '롯데마트', '코스트코', 'costco', '하나로마트', '농협하나로',
+      '마켓컬리', '컬리', '오아시스마켓', '트레이더스', '슈퍼마켓', '청과', '정육',
+    ],
+  ],
+  [
+    '교통',
+    [
+      '카카오t', '카카오택시', '택시', '지하철', '메트로', '도시철도', '코레일', 'korail',
+      '버스', '티머니', 'tmoney', '캐시비', '하이패스', '주차', '철도', '공항철도', '따릉이',
+    ],
+  ],
+  ['주유', ['주유소', '셀프주유', 'sk에너지', 'gs칼텍스', 's-oil', '에스오일', '오일뱅크', '주유']],
+  [
+    '통신',
+    ['skt', 'sk텔레콤', 'kt', 'lg유플러스', 'lgu+', '유플러스', '알뜰폰', '통신요금', '휴대폰요금'],
+  ],
+  [
+    '의료',
+    ['약국', '의원', '병원', '한의원', '치과', '피부과', '정형외과', '내과', '이비인후과', '안과'],
+  ],
+  [
+    '문화',
+    ['cgv', '메가박스', '롯데시네마', '영화', '서점', '교보문고', '알라딘', '예스24', '공연', '전시', '헬스', '피트니스'],
+  ],
+  [
+    '외식',
+    [
+      '맥도날드', '버거킹', '롯데리아', '맘스터치', '써브웨이', 'subway', 'kfc', '피자', '치킨',
+      '곱창', '삼겹', '고깃집', '국밥', '칼국수', '김밥', '분식', '떡볶이', '초밥', '횟집',
+      '식당', '음식점', 'restaurant', '푸드', '다이닝', '한식당', '중식당', '일식당',
+    ],
+  ],
+  [
+    '쇼핑',
+    [
+      '쿠팡', '11번가', '지마켓', 'gmarket', '옥션', '위메프', '티몬', '네이버페이', '무신사',
+      '올리브영', '다이소', '아울렛', '백화점', '신세계', '롯데쇼핑', '현대백화점', '유니클로',
+      '자라', 'zara', 'h&m', '애플스토어', '하이마트', '전자랜드', '삼성전자', 'lg전자',
+    ],
+  ],
+];
+
+/** Lowercase and strip punctuation/spacing so "GS25 역삼점" and "지에스25" both match. */
+const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+
+/**
+ * Returns a category, or null when the merchant is not recognised. Callers should keep
+ * null as 미분류 and offer the user a way to label it rather than guessing.
+ */
+export function classifyMerchant(merchant: string): Category | null {
+  const name = normalize(merchant);
+  if (!name) return null;
+
+  for (const [category, keywords] of KEYWORDS) {
+    for (const keyword of keywords) {
+      const needle = normalize(keyword);
+      // A keyword that normalizes to nothing would match every merchant; skip it.
+      if (needle && name.includes(needle)) return category;
+    }
+  }
+  return null;
+}
+
+/** Merchants left unclassified, biggest spend first, for asking the user about. */
+export function unclassifiedMerchants(
+  transactions: { merchant: string; category: string; amount: number }[],
+): { merchant: string; total: number; count: number }[] {
+  const map = new Map<string, { merchant: string; total: number; count: number }>();
+  for (const item of transactions) {
+    if (item.category !== '미분류') continue;
+    const row = map.get(item.merchant) ?? { merchant: item.merchant, total: 0, count: 0 };
+    row.total += Math.abs(item.amount);
+    row.count += 1;
+    map.set(item.merchant, row);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
+}

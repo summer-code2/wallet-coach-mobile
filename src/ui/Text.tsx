@@ -1,0 +1,47 @@
+import { Text as RNText, type TextProps, type TextStyle } from 'react-native';
+import { color, type } from '@/theme/tokens';
+
+/**
+ * Text, as a closed set of roles rather than an open set of styles.
+ *
+ * Every string in the app goes through here, which is what keeps the type scale from growing a
+ * fifteenth size the first time something does not quite fit. `tone` and `variant` are separate
+ * because they answer different questions — how loud is this, and what colour does that make it
+ * — and collapsing them was how the web build ended up with faint text at heading size.
+ */
+
+type Variant = keyof Omit<typeof type, 'nums'>;
+type Tone = 'ink' | 'muted' | 'faint' | 'pine' | 'clay' | 'onDark';
+
+const TONE: Record<Tone, string> = {
+  ink: color.ink,
+  muted: color.inkMuted,
+  faint: color.inkFaint,
+  pine: color.pine,
+  clay: color.clay,
+  onDark: color.onDark,
+};
+
+export function Txt({
+  variant = 'body',
+  tone = 'ink',
+  center,
+  style,
+  ...rest
+}: TextProps & { variant?: Variant; tone?: Tone; center?: boolean }) {
+  const base = type[variant] as TextStyle;
+  return (
+    <RNText
+      {...rest}
+      /* The OS text-size setting is honoured up to 1.4×; past that a 4-figure row stops fitting
+         on a 390pt screen and the numbers wrap mid-amount, which is worse than capping. */
+      maxFontSizeMultiplier={1.4}
+      style={[base, { color: TONE[tone] }, center && { textAlign: 'center' }, style]}
+    />
+  );
+}
+
+/** A monetary or counted value. Tabular figures, so a column of amounts lines up. */
+export function Num({ style, ...rest }: TextProps & { variant?: Variant; tone?: Tone }) {
+  return <Txt {...rest} style={[type.nums, style]} />;
+}

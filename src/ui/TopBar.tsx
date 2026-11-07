@@ -1,0 +1,114 @@
+import { Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Num, Txt } from '@/ui/Text';
+import { color, radius, space, TOUCH } from '@/theme/tokens';
+
+/**
+ * The top of every screen: where you are, how to get back, and how far along you are.
+ *
+ * The web build drew a four-item rail with the full Korean name of every step. Four of those do
+ * not fit on a 390pt line, and the version that scrolled sideways meant the user could not see
+ * the whole progression at once — which is the only thing a progress indicator is for. So the
+ * names are gone from the rail and only the current one is written out, in full, as the screen's
+ * own name. The dots say how many steps there are and which this is.
+ *
+ * The dots are not a promise about the route. The consultation can send the strategist back and
+ * the user can walk from the report to 정리하기 and return, so this reports position, not a
+ * track — and it is `aria-hidden` to a screen reader, which is told the step in words instead.
+ */
+
+export const STEPS = ['올리기', '분석', '상담', '리포트'] as const;
+
+export function TopBar({
+  title,
+  step,
+  onBack,
+  right,
+  meta,
+}: {
+  title: string;
+  /** Index into STEPS, or undefined on a screen that sits outside the flow. */
+  step?: number;
+  onBack?: () => void;
+  right?: React.ReactNode;
+  /** Where the figures came from — kept in view once there is a file to describe. */
+  meta?: string;
+}) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View
+      style={{
+        paddingTop: insets.top + space.sm,
+        paddingHorizontal: space.base,
+        paddingBottom: space.md,
+        backgroundColor: color.paper,
+        borderBottomWidth: 1,
+        borderBottomColor: color.hairline,
+        gap: space.sm,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH }}>
+        {onBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="뒤로"
+            onPress={onBack}
+            hitSlop={8}
+            style={({ pressed }) => ({
+              width: 36,
+              height: 36,
+              marginLeft: -6,
+              borderRadius: radius.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: pressed ? color.sunken : 'transparent',
+            })}
+          >
+            <Txt variant="title" tone="muted">
+              ‹
+            </Txt>
+          </Pressable>
+        ) : null}
+
+        <View style={{ flex: 1, gap: 1 }}>
+          <Txt variant="title" numberOfLines={1}>
+            {title}
+          </Txt>
+          {meta ? (
+            <Num variant="caption" tone="faint" numberOfLines={1}>
+              {meta}
+            </Num>
+          ) : null}
+        </View>
+
+        {right}
+      </View>
+
+      {step !== undefined ? (
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={'진행 단계 ' + (step + 1) + ' / ' + STEPS.length + ' · ' + STEPS[step]}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
+        >
+          {STEPS.map((name, index) => {
+            const done = index < step;
+            const now = index === step;
+            return (
+              <View
+                key={name}
+                style={{
+                  height: 3,
+                  flex: now ? 2.2 : 1,
+                  borderRadius: radius.pill,
+                  backgroundColor: now ? color.ink : done ? color.pineDim : color.hairlineStrong,
+                }}
+              />
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+}

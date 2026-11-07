@@ -1,0 +1,21 @@
+<html><head><meta charset="utf-8"></head><body>
+<table border="1">
+<tr><td colspan="10">현대카드 이용대금명세서</td></tr>
+<tr><td colspan="10">결제예정일 : 2026-11-15</td></tr>
+<tr><td   >이용일</td   ><td   >이용카드</td   ><td   >이용가맹점</td   ><td   >이용금액</td   ><td   >할부/회차</td   ><td   >적립/할인율(%)</td   ><td   >예상적립/할인</td   ><td   >결제원금</td   ><td   >결제후잔액</td   ><td   >수수료(이자)</td   ></tr>
+<tr><td   >2026-10-02</td   ><td   >현대카드M</td   ><td   >스타벅스 역삼점</td   ><td   >5,500</td   ><td   >일시불</td   ><td   >0.5</td   ><td   >27</td   ><td   >5,500</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-03</td   ><td   >현대카드M</td   ><td   >지에스25 역삼점</td   ><td   >4,200</td   ><td   >일시불</td   ><td   >0.5</td   ><td   >21</td   ><td   >4,200</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-05</td   ><td   >현대카드M</td   ><td   >배달의민족</td   ><td   >23,000</td   ><td   >일시불</td   ><td   >0</td   ><td   >0</td   ><td   >23,000</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-07</td   ><td   >현대카드M</td   ><td   >스타벅스 역삼점</td   ><td   >5,500</td   ><td   >일시불</td   ><td   >0.5</td   ><td   >27</td   ><td   >5,500</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-11</td   ><td   >현대카드M</td   ><td   >하이마트 강남점</td   ><td   >600,000</td   ><td   >6개월/1회차</td   ><td   >0</td   ><td   >0</td   ><td   >100,000</td   ><td   >500,000</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-14</td   ><td   >현대카드M</td   ><td   >카카오T</td   ><td   >9,800</td   ><td   >일시불</td   ><td   >0</td   ><td   >0</td   ><td   >9,800</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-16</td   ><td   >현대카드M</td   ><td   >올리브영 강남</td   ><td   >28,700</td   ><td   >일시불</td   ><td   >1</td   ><td   >287</td   ><td   >28,700</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-08-20</td   ><td   >현대카드M</td   ><td   >삼성전자스토어</td   ><td   >900,000</td   ><td   >6개월/3회차</td   ><td   >0</td   ><td   >0</td   ><td   >150,000</td   ><td   >450,000</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-21</td   ><td   >현대카드M</td   ><td   >넷플릭스</td   ><td   >13,500</td   ><td   >일시불</td   ><td   >0</td   ><td   >0</td   ><td   >13,500</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-23</td   ><td   >현대카드M</td   ><td   >서울시메트로9호선</td   ><td   >1,550</td   ><td   >일시불</td   ><td   >0</td   ><td   >0</td   ><td   >1,550</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-25</td   ><td   >현대카드M</td   ><td   >이마트 성수점</td   ><td   >67,400</td   ><td   >일시불</td   ><td   >0.5</td   ><td   >337</td   ><td   >67,400</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-27</td   ><td   >현대카드M</td   ><td   >쿠팡</td   ><td   >34,900</td   ><td   >일시불</td   ><td   >0</td   ><td   >0</td   ><td   >34,900</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-28</td   ><td   >현대카드M</td   ><td   >배달의민족</td   ><td   >18,500</td   ><td   >일시불</td   ><td   >0</td   ><td   >0</td   ><td   >18,500</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >2026-10-29</td   ><td   >현대카드M</td   ><td   >(주)제이엠컴퍼니</td   ><td   >46,000</td   ><td   >일시불</td   ><td   >0</td   ><td   >0</td   ><td   >46,000</td   ><td   >0</td   ><td   >0</td   ></tr>
+<tr><td   >합계</td   ><td   ></td   ><td   ></td   ><td   >1,758,550</td   ><td   ></td   ><td   ></td   ><td   >699</td   ><td   >509,550</td   ><td   >950,000</td   ><td   >0</td   ></tr>
+</table></body></html>

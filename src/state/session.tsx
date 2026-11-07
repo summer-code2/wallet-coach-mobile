@@ -1,0 +1,459 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { groupMerchants, type MerchantGroup } from '@/domain/cleanup';
+import { dailyTotals, type DayTotal } from '@/domain/daily';
+import {
+  applyMapping,
+  mergeResults,
+  ParseError,
+  parseTransactionFiles,
+  type ColumnMapping,
+  type FileOutcome,
+  type ParseResult,
+  type SourceFile,
+  type TransactionTable,
+} from '@/domain/parse-file';
+import { categoryPatterns, type CategoryPattern } from '@/domain/patterns';
+import { outlierSummary, splitByPeriod, type PeriodSplit } from '@/domain/period';
+import { applyProfile, emptyProfile, type Profile, type ProfileResult } from '@/domain/profile';
+import { buildSummary, type Summary } from '@/domain/summary';
+import { analyzeTransactions, type Analysis, type Transaction } from '@/domain/transactions';
+import type { Facts } from '@/domain/agents/types';
+import { loadDictionary } from '@/native/dictionary';
+import { PickError, pickStatements } from '@/native/files';
+import { fetchAiStatus, type AiStatus } from '@/api/client';
+import { useConsult, type ConsultController } from '@/state/useConsult';
+
+/**
+ * One analysis session, held in memory for as long as the app is open.
+ *
+ * Nothing in here is written to disk. The parsed rows, the amounts, the merchant names and the
+ * consultation transcript live in this object and nowhere else, which is the mobile form of the
+ * promise the web version made: the statement does not leave the device. The cost is that
+ * force-quitting the app loses the analysis, and the privacy screen says so plainly rather than
+ * leaving the user to find out.
+ *
+ * The web build kept this in `page.tsx` because it had exactly one page. Here the same state is
+ * read by six routes, so it is a provider — but the derivation chain below is deliberately
+ * identical, in the same order, so that both apps compute the same numbers from the same file:
+ *
+ *   parsed -> labelled -> cleanupRows                                 (what 정리하기 asks about)
+ *   parsed -> adjusted -> split -> inPeriod -> analysis -> summary -> facts
+ */
+
+/** What reading a batch of files ended up needing from the user. */
+export type Settled =
+  | { kind: 'ready' }
+  | { kind: 'mapping' }
+  | { kind: 'error'; message: string }
+  | { kind: 'cancelled' };
+
+export type ReadingStep = { fileName: string; state: 'waiting' | 'reading' | 'ok' };
+
+/** The one file whose columns could not be recognised, plus whatever is queued behind it. */
+export type MappingTask = {
+  fileName: string;
+  table: TransactionTable;
+  message: string;
+  pending: FileOutcome[];
+  done: ParseResult[];
+};
+
+type Session = {
+  /* ---- raw ---- */
+  parsed: ParseResult | null;
+  problems: FileOutcome[];
+  profile: Profile;
+  consent: boolean;
+  includeOutliers: boolean;
+  error: string;
+  reading: ReadingStep[] | null;
+  mapping: MappingTask | null;
+  ai: AiStatus | null;
+  aiError: string;
+
+  /* ---- derived, all computed in code ---- */
+  cleanupRows: Transaction[];
+  groups: MerchantGroup[];
+  adjusted: ProfileResult | null;
+  split: PeriodSplit | null;
+  inPeriod: Transaction[];
+  analysis: Analysis | null;
+  patterns: CategoryPattern[];
+  summary: Summary | null;
+  facts: Facts;
+  days: DayTotal[];
+
+  /* ---- the consultation ---- */
+  consult: ConsultController;
+
+  /* ---- actions ---- */
+  openFiles: () => Promise<Settled>;
+  /** Reads files already in hand. `openFiles` is this plus the system picker in front of it. */
+  ingest: (files: SourceFile[]) => Promise<Settled>;
+  chooseMapping: (mapping: ColumnMapping) => Settled;
+  skipMapping: () => Settled;
+  setProfile: (next: Profile) => void;
+  setConsent: (next: boolean) => void;
+  setIncludeOutliers: (next: boolean) => void;
+  refreshAi: () => void;
+  restart: () => void;
+};
+
+/** A placeholder shape for the consultation hook before any file is read; no request uses it. */
+const NO_FACTS: Facts = {
+  periodDays: 30,
+  fileCount: 1,
+  categories: [],
+  repeated: [],
+  patterns: [],
+  keep: [],
+  consent: false,
+};
+
+const SessionContext = createContext<Session | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [parsed, setParsed] = useState<ParseResult | null>(null);
+  const [problems, setProblems] = useState<FileOutcome[]>([]);
+  const [profile, setProfile] = useState<Profile>(emptyProfile);
+  const [consent, setConsent] = useState(false);
+  const [includeOutliers, setIncludeOutliers] = useState(false);
+  const [error, setError] = useState('');
+  const [reading, setReading] = useState<ReadingStep[] | null>(null);
+  const [mapping, setMapping] = useState<MappingTask | null>(null);
+  const [ai, setAi] = useState<AiStatus | null>(null);
+  const [aiError, setAiError] = useState('');
+  const [aiNonce, setAiNonce] = useState(0);
+
+  /* ---------------- availability of the paid path ---------------- */
+
+  /**
+   * Asks the server whether the paid path is actually usable.
+   *
+   * The consent switch has to tell the truth: offering "AI 코치와 상담" and then silently falling
+   * back to the rule-based path is the thing this check exists to prevent. A failure here is kept
+   * as its own message because "서버에 연결하지 못했다" and "예산을 다 썼다" need different
+   * answers from the user.
+   */
+  useEffect(() => {
+    let live = true;
+    setAiError('');
+    fetchAiStatus()
+      .then((value) => {
+        if (live) setAi(value);
+      })
+      .catch((cause: unknown) => {
+        if (!live) return;
+        setAi(null);
+        setAiError(cause instanceof Error ? cause.message : '코칭 서버 상태를 확인하지 못했어요.');
+      });
+    return () => {
+      live = false;
+    };
+  }, [aiNonce]);
+
+  /* ---------------- derived ---------------- */
+
+  /** Every parsed row with the user's own category labels applied — what 정리하기 works from. */
+  const labelled = useMemo(
+    () =>
+      parsed
+        ? parsed.transactions.map((item) =>
+            profile.labels[item.merchant] ? { ...item, category: profile.labels[item.merchant] } : item,
+          )
+        : [],
+    [parsed, profile.labels],
+  );
+
+  /**
+   * 정리하기 only ever asks about rows that are actually in the statement period.
+   *
+   * Without this it leads with an instalment's original purchase from months earlier — a row the
+   * analysis has already set aside — which both dominates the list and asks the user to classify
+   * something that does not count. Exclusions are deliberately *not* applied first, so a merchant
+   * stays visible (and un-tickable) after it has been ticked.
+   */
+  const cleanupRows = useMemo(() => splitByPeriod(labelled).kept, [labelled]);
+  const groups = useMemo(() => groupMerchants(cleanupRows), [cleanupRows]);
+
+  const adjusted = useMemo(() => (parsed ? applyProfile(parsed.transactions, profile) : null), [parsed, profile]);
+
+  /**
+   * Instalments still being paid off are listed under their *original* purchase date, which can
+   * be months before the statement. Left in, they stretch the period and wreck every per-month
+   * figure — see domain/period.ts. They are set aside by default and can be put back.
+   */
+  const split = useMemo(() => (adjusted ? splitByPeriod(adjusted.kept) : null), [adjusted]);
+  const inPeriod = useMemo(
+    () => (split ? (includeOutliers ? [...split.kept, ...split.outliers] : split.kept) : []),
+    [split, includeOutliers],
+  );
+
+  const analysis = useMemo(() => (split ? analyzeTransactions(inPeriod) : null), [split, inPeriod]);
+  // Shared by the agents (through `facts`) and by the report, so both describe the same habit.
+  const patterns = useMemo(() => categoryPatterns(inPeriod), [inPeriod]);
+  const days = useMemo(() => dailyTotals(inPeriod, analysis?.period ?? null), [inPeriod, analysis]);
+
+  const summary = useMemo(
+    () =>
+      analysis && parsed && adjusted && split
+        ? buildSummary(analysis, profile, {
+            fileCount: Math.max(1, parsed.files.length),
+            skippedRows: parsed.skipped.length,
+            excludedTotal: adjusted.excludedTotal,
+            outliers: includeOutliers ? null : outlierSummary(split),
+          })
+        : null,
+    [analysis, parsed, adjusted, split, profile, includeOutliers],
+  );
+
+  const facts = useMemo<Facts>(
+    () =>
+      summary
+        ? {
+            periodDays: summary.periodDays,
+            fileCount: summary.fileCount,
+            // Only the category rollups ever leave the device — never a merchant name or a row.
+            categories: summary.categories.map((item) => ({
+              category: item.category,
+              total: item.total,
+              count: item.count,
+            })),
+            repeated: summary.repeated,
+            patterns,
+            keep: [],
+            ...(profile.monthlyIncome ? { monthlyIncome: profile.monthlyIncome } : {}),
+            consent,
+          }
+        : NO_FACTS,
+    [summary, patterns, profile.monthlyIncome, consent],
+  );
+
+  const consult = useConsult(facts);
+
+  /* ---------------- reading files ---------------- */
+
+  /**
+   * Turns a batch of per-file outcomes into either an analysis or a question for the user.
+   *
+   * Same shape and same order of checks as the web build: a file that needs manual mapping blocks
+   * on the user, unreadable files are reported together, and a single readable file is enough to
+   * go on with.
+   */
+  const settle = useCallback(async (outcomes: FileOutcome[], done: ParseResult[]): Promise<Settled> => {
+    const ok = [...done, ...outcomes.flatMap((item) => (item.status === 'ok' ? [item.result] : []))];
+    const needsMapping = outcomes.filter((item) => item.status === 'needs-mapping');
+    const failed = outcomes.filter((item) => item.status === 'error');
+
+    if (needsMapping.length > 0) {
+      const [first, ...rest] = needsMapping;
+      if (first.status !== 'needs-mapping') return { kind: 'error', message: '파일을 읽지 못했습니다.' };
+      setProblems(failed);
+      setMapping({
+        fileName: first.fileName,
+        table: first.table,
+        message: '머리글 행과 열을 직접 골라 주세요.',
+        pending: rest,
+        done: ok,
+      });
+      return { kind: 'mapping' };
+    }
+
+    if (ok.length === 0) {
+      const first = failed.find((item) => item.status === 'error');
+      const message =
+        first && first.status === 'error'
+          ? first.fileName + ': ' + first.message
+          : '읽을 수 있는 파일이 없습니다. 카드사에서 받은 이용내역 파일인지 확인해 주세요.';
+      setError(message);
+      setMapping(null);
+      return { kind: 'error', message };
+    }
+
+    const merged = mergeResults(ok);
+
+    /**
+     * Anything this phone was taught before is applied the moment the file is read, so a merchant
+     * the user has already explained is never asked about twice — including next month, with a
+     * fresh statement carrying the same merchant. Done here rather than in an effect: it is part
+     * of reading the file, not a reaction to it.
+     */
+    const dictionary = await loadDictionary();
+    if (Object.keys(dictionary).length) {
+      setProfile((current) => {
+        const labels = { ...current.labels };
+        let learned = 0;
+        for (const item of merged.transactions) {
+          // A label set in this session always wins over the stored one.
+          if (dictionary[item.merchant] && !labels[item.merchant]) {
+            labels[item.merchant] = dictionary[item.merchant];
+            learned += 1;
+          }
+        }
+        return learned ? { ...current, labels } : current;
+      });
+    }
+
+    setParsed(merged);
+    setProblems(failed);
+    setError('');
+    setMapping(null);
+    return { kind: 'ready' };
+  }, []);
+
+  /**
+   * Reads a batch of files that are already in hand.
+   *
+   * Split out from `openFiles` so that "where the bytes came from" and "what we do with them" are
+   * separate concerns: the picker is a platform API with a cancel state and its own failure modes,
+   * while this is the part worth exercising on its own.
+   */
+  const ingest = useCallback(
+    async (files: SourceFile[]): Promise<Settled> => {
+      if (!files.length) return { kind: 'cancelled' };
+      setError('');
+      try {
+        setReading(files.map((file) => ({ fileName: file.name, state: 'waiting' })));
+
+        // Progress comes from the parser's own per-file callback — never from a timer.
+        const outcomes = await parseTransactionFiles(files, (done) => {
+          setReading((current) =>
+            current
+              ? current.map((step, index) => ({
+                  ...step,
+                  state: index < done ? 'ok' : index === done ? 'reading' : 'waiting',
+                }))
+              : current,
+          );
+        });
+
+        return await settle(outcomes, []);
+      } catch (cause) {
+        const message = cause instanceof ParseError ? cause.message : '파일을 읽지 못했습니다. 다시 시도해 주세요.';
+        setError(message);
+        return { kind: 'error', message };
+      } finally {
+        setReading(null);
+      }
+    },
+    [settle],
+  );
+
+  const openFiles = useCallback(async (): Promise<Settled> => {
+    setError('');
+    try {
+      const files = await pickStatements();
+      return await ingest(files);
+    } catch (cause) {
+      const message = cause instanceof PickError ? cause.message : '파일을 읽지 못했습니다. 다시 시도해 주세요.';
+      setError(message);
+      return { kind: 'error', message };
+    }
+  }, [ingest]);
+
+  /** Applies a hand-picked mapping, and reuses it for any remaining file of the same shape. */
+  const chooseMapping = useCallback(
+    (chosen: ColumnMapping): Settled => {
+      if (!mapping) return { kind: 'error', message: '적용할 파일이 없습니다.' };
+
+      let result: ParseResult;
+      try {
+        result = applyMapping(mapping.table, chosen, 'manual', mapping.fileName);
+      } catch (cause) {
+        const message = cause instanceof ParseError ? cause.message : '이 설정으로는 읽지 못했습니다.';
+        setMapping({ ...mapping, message });
+        return { kind: 'mapping' };
+      }
+
+      const done = [...mapping.done, result];
+      const stillPending: FileOutcome[] = [];
+
+      for (const item of mapping.pending) {
+        if (item.status !== 'needs-mapping') {
+          stillPending.push(item);
+          continue;
+        }
+        // Card sites export the same layout every month, so the same mapping usually fits.
+        try {
+          done.push(applyMapping(item.table, chosen, 'manual', item.fileName));
+        } catch {
+          stillPending.push(item);
+        }
+      }
+
+      /* `settle` is async only because of the stored dictionary, and the caller needs its routing
+         decision now — so the outcome is derived here and the state update runs behind it. */
+      const immediate: Settled = stillPending.some((item) => item.status === 'needs-mapping')
+        ? { kind: 'mapping' }
+        : { kind: 'ready' };
+      void settle(stillPending, done);
+      return immediate;
+    },
+    [mapping, settle],
+  );
+
+  const skipMapping = useCallback((): Settled => {
+    if (!mapping) return { kind: 'error', message: '건너뛸 파일이 없습니다.' };
+    const immediate: Settled = mapping.pending.some((item) => item.status === 'needs-mapping')
+      ? { kind: 'mapping' }
+      : mapping.done.length
+        ? { kind: 'ready' }
+        : { kind: 'error', message: '읽을 수 있는 파일이 없습니다. 열을 직접 골라 주세요.' };
+    if (immediate.kind === 'error') setError(immediate.message);
+    void settle(mapping.pending, mapping.done);
+    return immediate;
+  }, [mapping, settle]);
+
+  const restart = useCallback(() => {
+    consult.reset();
+    setParsed(null);
+    setProblems([]);
+    setProfile(emptyProfile());
+    setConsent(false);
+    setIncludeOutliers(false);
+    setError('');
+    setMapping(null);
+    setReading(null);
+  }, [consult]);
+
+  const value: Session = {
+    parsed,
+    problems,
+    profile,
+    consent,
+    includeOutliers,
+    error,
+    reading,
+    mapping,
+    ai,
+    aiError,
+    cleanupRows,
+    groups,
+    adjusted,
+    split,
+    inPeriod,
+    analysis,
+    patterns,
+    summary,
+    facts,
+    days,
+    consult,
+    openFiles,
+    ingest,
+    chooseMapping,
+    skipMapping,
+    setProfile,
+    setConsent,
+    setIncludeOutliers,
+    refreshAi: () => setAiNonce((current) => current + 1),
+    restart,
+  };
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): Session {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error('useSession must be used inside SessionProvider');
+  return value;
+}

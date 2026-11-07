@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, View } from 'react-native';
+import { router } from 'expo-router';
+import { Button } from '@/ui/Button';
+import { Panel } from '@/ui/Panel';
+import { Notice } from '@/ui/Notice';
+import { Screen } from '@/ui/Screen';
+import { Num, Txt } from '@/ui/Text';
+import { TopBar } from '@/ui/TopBar';
+import { clearDictionary, dictionarySize } from '@/native/dictionary';
+import { useSession } from '@/state/session';
+import { API_BASE_URL } from '@/api/client';
+import { color, space } from '@/theme/tokens';
+
+/**
+ * What happens to the user's card history, and how to erase it.
+ *
+ * A screen like this is usually a legal page nobody reads. Here it is a control panel, because
+ * the honest answers are short and two of them are actions: the parsed statement only ever exists
+ * in memory and is gone when the app closes, and the one thing that is written to disk — the
+ * merchant labels the user taught the app — can be deleted from this screen in one tap, with the
+ * count shown first so the tap is informed.
+ *
+ * The in-memory-only design has a real cost and it is stated rather than buried: close the app
+ * and the analysis is gone. That is the trade this project chose over storing a stranger's card
+ * history on a server, and the user is entitled to know which side of it they are on.
+ */
+export default function PrivacyRoute() {
+  const { parsed, inPeriod, consent, ai, restart } = useSession();
+  const [taught, setTaught] = useState<number | null>(null);
+
+  const refresh = useCallback(() => {
+    void dictionarySize().then(setTaught);
+  }, []);
+  useEffect(refresh, [refresh]);
+
+  const wipe = () => {
+    Alert.alert(
+      '저장된 가맹점 분류를 지울까요?',
+      taught
+        ? taught + '곳의 분류를 지웁니다. 다음에 같은 가게가 나오면 다시 물어봐요. 되돌릴 수 없습니다.'
+        : '지울 내용이 없습니다.',
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '지우기',
+          style: 'destructive',
+          onPress: () => {
+            void clearDictionary().then(refresh);
+          },
+        },
+      ],
+    );
+  };
+
+  const forget = () => {
+    Alert.alert('이번 분석을 지울까요?', '올린 내역과 상담 기록이 메모리에서 사라집니다. 되돌릴 수 없습니다.', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '지우기',
+        style: 'destructive',
+        onPress: () => {
+          restart();
+          router.dismissAll();
+          router.replace('/');
+        },
+      },
+    ]);
+  };
+
+  return (
+    <>
+      <TopBar title="내 데이터" onBack={() => router.back()} />
+      <Screen>
+        <Panel title="지금 이 앱이 들고 있는 것">
+          <View style={{ gap: space.md }}>
+            <Line
+              label="거래내역"
+              value={parsed ? inPeriod.length + '건 (메모리)' : '없음'}
+              note="앱을 닫으면 사라집니다. 파일로 저장하지 않습니다."
+            />
+            <Line
+              label="저장된 가맹점 분류"
+              value={taught === null ? '확인 중…' : taught + '곳'}
+              note="가게 이름과 카테고리뿐입니다. 금액·날짜·카드번호는 저장하지 않습니다."
+            />
+            <Line
+              label="외부 AI 전송 동의"
+              value={consent ? '동의함' : '동의하지 않음'}
+              note="동의 시에도 카테고리 이름·합계·횟수와 대화 내용만 전송합니다."
+            />
+          </View>
+        </Panel>
+
+        <Panel title="전송되는 것과 되지 않는 것">
+          <View style={{ gap: space.md }}>
+            <Pair
+              yes="카테고리 이름 · 합계 · 횟수 · 기간 일수"
+              no="가맹점 이름 · 개별 거래 · 카드번호 · 날짜별 내역"
+            />
+            <Txt variant="caption" tone="muted">
+              예외가 하나 있습니다. 「정리하기」에서 <Txt variant="bodyStrong">모르는 가맹점 이름을 보내
+              자동 분류</Txt>에 따로 체크하면, 그 가게 <Txt variant="bodyStrong">이름만</Txt> 전송합니다.
+              금액·날짜·횟수는 그때도 보내지 않습니다.
+            </Txt>
+            <Num variant="caption" tone="faint">
+              전송 대상 서버: {API_BASE_URL}
+              {ai ? ' · 모델 ' + ai.model : ''}
+            </Num>
+          </View>
+        </Panel>
+
+        <Panel title="API 키는 어디에 있나요">
+          <Txt variant="body" tone="muted">
+            앱 안에는 없습니다. 모델 호출은 전부 위 서버에서 이뤄지고, 키는 그 서버의 설정 파일에만 있습니다.
+            앱 번들에 키를 넣으면 앱을 내려받은 누구나 읽을 수 있기 때문입니다.
+          </Txt>
+        </Panel>
+
+        <Notice
+          tone="quiet"
+          title="새로고침하면 분석이 사라집니다"
+          detail="서버에 저장하지 않기로 했기 때문입니다. 다음 달 비교는 같은 세션에서 두 번째 파일을 올려 진행하세요."
+        />
+
+        <View style={{ gap: space.sm, marginTop: space.sm }}>
+          <Button label="저장된 가맹점 분류 지우기" kind="danger" full onPress={wipe} disabled={!taught} />
+          <Button label="이번 분석 지우고 처음으로" kind="danger" full onPress={forget} disabled={!parsed} />
+        </View>
+      </Screen>
+    </>
+  );
+}
+
+function Line({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md }}>
+        <Txt variant="bodyStrong" style={{ flexShrink: 1 }}>
+          {label}
+        </Txt>
+        <Num variant="bodyStrong" tone="pine">
+          {value}
+        </Num>
+      </View>
+      <Txt variant="caption" tone="muted">
+        {note}
+      </Txt>
+    </View>
+  );
+}
+
+/** The two lists side by side, each marked with a glyph so the distinction is not colour. */
+function Pair({ yes, no }: { yes: string; no: string }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      {[
+        { glyph: '보냄', text: yes, tone: 'pine' as const, bg: color.pineSoft },
+        { glyph: '안 보냄', text: no, tone: 'clay' as const, bg: color.claySoft },
+      ].map((row) => (
+        <View key={row.glyph} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
+          <View style={{ backgroundColor: row.bg, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+            <Txt variant="micro" tone={row.tone}>
+              {row.glyph}
+            </Txt>
+          </View>
+          <Txt variant="caption" style={{ flex: 1 }}>
+            {row.text}
+          </Txt>
+        </View>
+      ))}
+    </View>
+  );
+}

@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { postConsultTurn } from '@/api/client';
+import type { Entry, Facts, Report, Role, TurnResult } from '@/domain/agents/types';
+
+/**
+ * Drives the consultation one turn at a time.
+ *
+ * The blackboard — the whole list of turns — lives here, on the phone, and is posted in full on
+ * every turn. The server keeps no session, so three things follow for free: the consultation
+ * cannot be stranded half-finished on the server, the agents can only ever see what this state
+ * actually contains, and every turn is independently verifiable.
+ *
+ * When the server says `waitingFor: 'agent'` the next turn fires on its own — the user should
+ * not have to tap "다음" to watch a team work. When it says `'user'`, everything stops until
+ * they answer.
+ */
+
+export type ConsultController = {
+  entries: Entry[];
+  waitingFor: 'user' | 'agent' | 'done' | 'idle';
+  nextRole: Role | null;
+  report: Report | null;
+  stopReason?: string;
+  busy: boolean;
+  error: string;
+  /** The last plan any agent put forward and the system accepted. */
+  plan: Entry['plan'] | null;
+  start: () => void;
+  answer: (message: string) => void;
+  retry: () => void;
+  reset: () => void;
+};
+
+type State = {
+  entries: Entry[];
+  waitingFor: ConsultController['waitingFor'];
+  nextRole: Role | null;
+  report: Report | null;
+  stopReason?: string;
+  busy: boolean;
+  error: string;
+};
+
+const initial: State = {
+  entries: [],
+  waitingFor: 'idle',
+  nextRole: null,
+  report: null,
+  busy: false,
+  error: '',
+};
+
+export function useConsult(facts: Facts): ConsultController {
+  const [state, setState] = useState<State>(initial);
+
+  /**
+   * Guards against a second request while one is in flight.
+   *
+   * Not a nicety: every turn here costs real money, React runs effects twice in development, and
+   * on a phone a double-tap on a chip is the normal way a finger behaves. A ref rather than state
+   * because the check has to be true *now*, not after the next render.
+   */
+  const inFlight = useRef(false);
+  /** The turns as the network sees them, so a request never reads a stale closure. */
+  const board = useRef<Entry[]>([]);
+  /* Held in a ref so editing the profile mid-consultation does not rebuild `take` and retrigger
+     the auto-advance effect — which would fire a paid call on every keystroke in the income box. */
+  const latestFacts = useRef(facts);
+  useEffect(() => {
+    latestFacts.current = facts;
+  }, [facts]);
+
+  const take = useCallback(async (appended: Entry[]) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+
+    const entries = [...board.current, ...appended];
+    board.current = entries;
+    setState((current) => ({ ...current, entries, busy: true, error: '' }));
+
+    try {
+      const payload = await postConsultTurn<TurnResult>({ facts: latestFacts.current, entries });
+      const next = [...entries, payload.entry];
+      board.current = next;
+
+      setState((current) => ({
+        ...current,
+        entries: next,
+        waitingFor: payload.waitingFor,
+        nextRole: payload.nextRole ?? null,
+        report: payload.report ?? current.report,
+        stopReason: payload.stopReason,
+        busy: false,
+      }));
+    } catch (error) {
+      setState((current) => ({
+        ...current,
+        busy: false,
+        // Not marked done: the user can retry without losing the conversation so far.
+        waitingFor: 'user',
+        error: error instanceof Error ? error.message : '상담을 진행하지 못했습니다.',
+      }));
+    } finally {
+      inFlight.current = false;
+    }
+  }, []);
+
+  const start = useCallback(() => {
+    if (board.current.length === 0 && !inFlight.current) void take([]);
+  }, [take]);
+
+  const answer = useCallback(
+    (message: string) => {
+      const trimmed = message.trim();
+      if (!trimmed) return;
+      void take([{ speaker: 'user', message: trimmed }]);
+    },
+    [take],
+  );
+
+  const retry = useCallback(() => void take([]), [take]);
+
+  const reset = useCallback(() => {
+    // A request already in flight is left to settle; its result is dropped, because the next
+    // consultation starts from an empty blackboard either way.
+    board.current = [];
+    setState(initial);
+  }, []);
+
+  // Let the agents hand off to each other without the user tapping through.
+  useEffect(() => {
+    if (state.waitingFor === 'agent' && !state.busy && !inFlight.current) void take([]);
+  }, [state.waitingFor, state.busy, take]);
+
+  const plan = [...state.entries].reverse().find((entry) => entry.plan)?.plan ?? null;
+
+  return { ...state, plan, start, answer, retry, reset };
+}
