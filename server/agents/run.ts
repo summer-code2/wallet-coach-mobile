@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { cadenceLabel, planDiff, priced, samePlan, type Plan, type Proposal } from '../../src/domain/plan';
 import { won } from '../../src/domain/format';
 import { AiError, AiShapeError, callJson, getAiStatus, schemaInstruction } from '../ai/provider';
+import { analystSchemaFor } from '../ai/schemas';
 import { appendTrace } from '../ai/trace';
 import { GroundingError } from '../../src/domain/agents/bounds';
 import { buildFallback } from '../../src/domain/agents/fallback';
@@ -191,6 +192,17 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
      * from rewording the first. Observed live: the user answered "출근길에 마셔요" and the agent
      * came back with "평일에 카페를 찾으시는 이유가 무엇인지 더 듣고 싶습니다".
      */
+    /*
+      The finding's category has to be one of the user's actual categories, spelled out.
+      A live gpt-5.4-mini run answered `{category: "요일별"}` — it had taken the new day-of-week
+      block for a category. The schema says "카테고리별집계에 있는 것만" and that was not enough;
+      naming them costs a few tokens and removes the guess.
+    */
+    role === '분석가' && facts.categories.length
+      ? `finding.category는 반드시 다음 중 하나여야 합니다: ${facts.categories.map((item) => item.category).join(', ')}. ` +
+        '"요일별", "월별추이" 같은 입력 블록 이름은 카테고리가 아닙니다.'
+      : '',
+
     role === '분석가' && countRole(entries, '분석가') === 0
       ? '첫 발언입니다. 소비패턴에서 눈에 띄는 사실 하나를 수치와 함께 짚고, 그 패턴이 왜 생기는지 물으세요. ' +
         // Observed live: "편의점 소비를 줄이고 싶으신가요?" — the analyst picking a cut target,
@@ -276,6 +288,11 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
       job: role,
       system: buildSystemPrompt(role, facts, extraText, schemaInstruction(role, SCHEMA_BY_ROLE[role])),
       user: JSON.stringify(payload),
+      /* The analyst's finding category is pinned to this user's own categories, because prose
+         could not hold it: see `analystSchemaFor`. */
+      ...(role === '분석가'
+        ? { schema: analystSchemaFor(facts.categories.map((item) => item.category)) ?? undefined }
+        : {}),
     });
     appendTrace({ runId, step, role, event: 'response', output: data, meta, repaired });
 

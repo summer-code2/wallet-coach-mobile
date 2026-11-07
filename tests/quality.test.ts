@@ -52,6 +52,23 @@ describe('numbersIn', () => {
   it('finds nothing in a sentence with no figures', () => {
     expect(numbersIn('카페를 자주 가시네요')).toEqual([]);
   });
+
+  it('reads the Korean 만 compound as one number', () => {
+    // Observed live: gpt-5.4 wrote 499,500 as "49만9,500원", which a naive scan reads as 49 and 9,500.
+    expect(numbersIn('10월 지출이 49만9,500원이에요')).toEqual([499_500, 10]);
+    expect(numbersIn('금요일은 14만1,500원')).toEqual([141_500]);
+    expect(numbersIn('5만원 썼어요')).toEqual([50_000]);
+  });
+
+  it('reads 억 compounds', () => {
+    expect(numbersIn('1억2,000만원')).toEqual([120_000_000]);
+  });
+
+  it('does not mistake the particle 만 for the unit', () => {
+    // "주 1회만", "2일만" — a digit must sit immediately before 만 for it to be a unit.
+    expect(numbersIn('주 1회만 바꿔보세요')).toEqual([1]);
+    expect(numbersIn('2일만 참으면 돼요')).toEqual([2]);
+  });
 });
 
 describe('verifyObservation', () => {
@@ -66,6 +83,11 @@ describe('verifyObservation', () => {
     expect(
       verifyObservation({ category: '카페', observation: '14일에 걸쳐 11번은 오전이었어요.' }, facts(), []),
     ).toBeNull();
+  });
+
+  it('accepts a 만-notation amount that is really in the data', () => {
+    // 64,100원 written the way a person writes it. This cost a repair attempt before the fix.
+    expect(verifyObservation({ category: '카페', observation: '카페에 6만4,100원을 썼어요.' }, facts(), [])).toBeNull();
   });
 
   it('accepts a rounded won amount', () => {

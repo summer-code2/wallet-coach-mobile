@@ -10,7 +10,7 @@ import {
   type Job,
 } from '../server/ai/models';
 import { buildRequestBody, schemaInstruction } from '../server/ai/provider';
-import { compact, SCHEMAS, toLegacyShape } from '../server/ai/schemas';
+import { analystSchemaFor, compact, SCHEMAS, toLegacyShape } from '../server/ai/schemas';
 import { SCHEMA_BY_ROLE } from '../src/domain/agents/roles';
 
 /**
@@ -156,6 +156,30 @@ describe('schemas obey strict mode', () => {
     expect(names.length).toBeGreaterThan(0);
     // ASCII property names: a non-ASCII identifier is an unnecessary bet on the validator.
     for (const name of names) expect(name, `${job}.${name}`).toMatch(/^[A-Za-z0-9_]+$/);
+  });
+
+  it('pins the analyst finding to this user’s own categories', () => {
+    const narrowed = analystSchemaFor(['카페', '배달']) as any;
+    expect(narrowed.properties.finding.properties.category.enum).toEqual(['카페', '배달']);
+    // Narrowing must not disturb the rest of the contract.
+    expect(narrowed.additionalProperties).toBe(false);
+    expect([...narrowed.required].sort()).toEqual(['finding', 'message', 'options', 'question']);
+    expect(narrowed.properties.finding.required).toContain('observation');
+    // And must not mutate the shared base schema.
+    expect((SCHEMAS['분석가'].schema as any).properties.finding.properties.category.enum).toBeUndefined();
+  });
+
+  it('declines to narrow when there are no categories to narrow to', () => {
+    expect(analystSchemaFor([])).toBeNull();
+  });
+
+  it('sends the narrowed schema for the analyst only', () => {
+    const narrowed = analystSchemaFor(['카페']) ?? undefined;
+    const request = JSON.parse(buildRequestBody('분석가', 's', 'u', narrowed).body);
+    expect(request.response_format.json_schema.schema.properties.finding.properties.category.enum).toEqual(['카페']);
+
+    const untouched = JSON.parse(buildRequestBody('전략가', 's', 'u').body);
+    expect(untouched.response_format.json_schema.schema).toEqual(SCHEMAS['전략가'].schema);
   });
 
   it('requires the assist rule to carry a condition', () => {

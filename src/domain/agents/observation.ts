@@ -26,12 +26,33 @@ const TRIVIAL = 2;
 /** Won amounts are quoted loosely; anything within this fraction of a real figure is the same claim. */
 const MONEY_TOLERANCE = 0.02;
 
-/** Pulls every number out of a sentence, including 1,234 and 12.5 forms. */
+const plain = (raw: string) => Number(raw.replace(/,/g, ''));
+
+/**
+ * Pulls every number out of a sentence, including 1,234, 12.5 and the Korean 만/억 compounds.
+ *
+ * The compounds matter more than they look. A live gpt-5.4 run wrote "10월 지출이 49만9,500원"
+ * — a perfectly correct quotation of 499,500 — and a naive scan reads that as two numbers, 49 and
+ * 9,500, neither of which is in the data. The verifier would then reject a true observation and
+ * burn a repair attempt on it. So the compound is consumed first and replaced by its value.
+ */
 export function numbersIn(text: string): number[] {
-  const found = text.match(/\d[\d,]*(?:\.\d+)?/g) ?? [];
-  return found
-    .map((raw) => Number(raw.replace(/,/g, '')))
-    .filter((value) => Number.isFinite(value));
+  const values: number[] = [];
+
+  const rest = text
+    // 1억2,000만3,000 and the shorter forms of it
+    .replace(/(\d[\d,]*)\s*억(?:\s*(\d[\d,]*)\s*만)?(?:\s*(\d[\d,]*))?/g, (_, 억, 만, 나머지) => {
+      values.push(plain(억) * 100_000_000 + (만 ? plain(만) * 10_000 : 0) + (나머지 ? plain(나머지) : 0));
+      return ' ';
+    })
+    // 49만9,500 and 5만. A digit has to sit immediately before 만, so "주 1회만" is untouched.
+    .replace(/(\d[\d,]*)\s*만\s*(\d[\d,]*)?/g, (_, 만, 나머지) => {
+      values.push(plain(만) * 10_000 + (나머지 ? plain(나머지) : 0));
+      return ' ';
+    });
+
+  for (const raw of rest.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) values.push(plain(raw));
+  return values.filter((value) => Number.isFinite(value));
 }
 
 /**

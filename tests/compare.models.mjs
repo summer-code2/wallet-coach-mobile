@@ -26,11 +26,15 @@
  *   비용       from the server's own ledger, before and after
  */
 
+import { readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { numbersIn } from '../src/domain/agents/observation.ts';
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4300';
 const args = new Set(process.argv.slice(2));
-const DRY = !args.has('--run');
+const REPORT_ONLY = args.has('--report');
+const DRY = !args.has('--run') && !REPORT_ONLY;
 const only = [...args].find((arg) => arg.startsWith('--only='))?.split('=')[1];
 
 /**
@@ -219,7 +223,11 @@ function score(run, facts) {
   let quoted = 0;
   let grounded = 0;
   for (const entry of agents) {
-    for (const value of numbersIn(entry.message)) {
+    /* The savings sentence is appended by the server from `calculateSavings`, so its figures are
+       true by construction and are not the model's claims. Counting them measures the harness,
+       not the model — and penalises whichever side produced more plans. */
+    const spoken = entry.message.replace(/[^.!?]*만 바꿔도 한 달[^.!?]*남아요\.?/g, ' ');
+    for (const value of numbersIn(spoken)) {
       if (value < 2) continue;
       quoted += 1;
       const near = [...defensible].some((real) => real > 0 && Math.abs(real - value) <= Math.max(1, real * 0.05));
@@ -310,6 +318,28 @@ function project(models) {
 
 const line = (label, value) => console.log(`  ${label.padEnd(14)} ${value}`);
 
+/**
+ * Scores are kept on disk between invocations.
+ *
+ * The two configurations need two servers, so they cannot run in one process; writing each
+ * result out is what lets the comparison table be assembled from both.
+ */
+const SAVED = (variant) => join(tmpdir(), `wallet-compare-${variant}.json`);
+
+function loadSaved() {
+  const results = {};
+  for (const variant of ['old', 'new']) {
+    try {
+      results[variant] = JSON.parse(readFileSync(SAVED(variant), 'utf8'));
+    } catch {
+      /* not run yet */
+    }
+  }
+  return results;
+}
+
+const save = (variant, result) => writeFileSync(SAVED(variant), JSON.stringify(result));
+
 async function main() {
   const before = await status().catch(() => null);
   if (!before) {
@@ -340,28 +370,49 @@ async function main() {
     return;
   }
 
-  const results = {};
-  for (const variant of ['old', 'new']) {
+  /*
+    One variant per invocation, because the server reads its model table at start-up and the two
+    configurations therefore need two servers. Each run writes its scores to a file and `--report`
+    reads both back. Checking the server's own `roleModels` first is what stops the harness from
+    cheerfully comparing a configuration with itself — a result that looks fine and means nothing.
+  */
+  const results = loadSaved();
+
+  for (const variant of REPORT_ONLY ? [] : ['old', 'new']) {
     if (only && only !== variant) continue;
+
+    const serving = Object.values(newModels).every((model) => model === 'gpt-4o-mini') ? 'old' : 'new';
+    if (serving !== variant) {
+      console.error('');
+      console.error(`서버가 "${serving}" 구성으로 떠 있는데 "${variant}"를 요청했습니다.`);
+      console.error(
+        variant === 'old'
+          ? 'WALLET_COACH_MODELS=legacy npm run server 로 다시 띄운 뒤 실행하세요.'
+          : 'npm run server (기본 설정)로 다시 띄운 뒤 실행하세요.',
+      );
+      process.exitCode = 1;
+      return;
+    }
+
     console.log('');
     console.log('='.repeat(64));
     console.log(variant === 'old' ? '기존 구성 (gpt-4o-mini 단일)' : '개선 구성 (역할별)');
     console.log('='.repeat(64));
-    /* The server reads WALLET_COACH_MODELS per call, so flipping it needs a restart; the harness
-       asks rather than guessing, because silently comparing one configuration with itself would
-       produce a result that looks fine and means nothing. */
-    if (variant === 'old') {
-      console.log('서버를 WALLET_COACH_MODELS=legacy 로 띄운 뒤 Enter를 눌러주세요.');
-      await new Promise((resolve) => process.stdin.once('data', resolve));
-    } else {
-      console.log('서버를 기본 설정으로 띄운 뒤 Enter를 눌러주세요.');
-      await new Promise((resolve) => process.stdin.once('data', resolve));
-    }
 
     const spentBefore = (await status()).spentUsd ?? 0;
     const run = await consult();
     const spentAfter = (await status()).spentUsd ?? 0;
     results[variant] = { ...score(run, SCENARIO.facts), usd: spentAfter - spentBefore };
+
+    for (const entry of run.entries) {
+      const who = entry.speaker === 'user' ? '사용자' : entry.speaker;
+      console.log(`  [${who}] ${entry.message}`);
+      if (entry.review) console.log(`           판정: ${entry.review.approved ? '승인' : '반려 — ' + entry.review.ground}`);
+      if (entry.plan) console.log(`           제안: ${entry.plan.action}`);
+      if (entry.note) console.log(`           메모: ${entry.note}`);
+      if (entry.fallbackReason) console.log(`           규칙 전환: ${entry.fallbackReason}`);
+    }
+    save(variant, results[variant]);
   }
 
   console.log('');
@@ -401,8 +452,7 @@ async function main() {
 
   const total = Object.values(results).reduce((sum, result) => sum + result.usd, 0);
   console.log('');
-  console.log(`이번 비교 총 지출: $${total.toFixed(4)}`);
-  process.stdin.pause();
+  console.log(`두 구성 합계 지출: $${total.toFixed(4)}`);
 }
 
 main().catch((error) => {

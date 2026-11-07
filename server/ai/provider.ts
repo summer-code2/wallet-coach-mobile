@@ -230,7 +230,13 @@ type Usage = { inputTokens: number; outputTokens: number; cachedInputTokens: num
  * which token-limit parameter the model takes, whether `temperature` may be sent at all, whether
  * the response can be schema-enforced, and whether a reasoning effort applies.
  */
-export function buildRequestBody(job: Job, system: string, user: string): { body: string; model: ModelKey } {
+export function buildRequestBody(
+  job: Job,
+  system: string,
+  user: string,
+  /** A per-request narrowing of the job's schema — see `analystSchemaFor`. */
+  schema?: Record<string, unknown>,
+): { body: string; model: ModelKey } {
   const config = jobConfig(job);
   const spec = specOf(config.model);
 
@@ -247,7 +253,10 @@ export function buildRequestBody(job: Job, system: string, user: string): { body
   if (spec.supportsReasoningEffort) request.reasoning_effort = config.reasoningEffort;
 
   request.response_format = spec.supportsStructuredOutputs
-    ? { type: 'json_schema', json_schema: { name: SCHEMAS[job].name, strict: true, schema: SCHEMAS[job].schema } }
+    ? {
+        type: 'json_schema',
+        json_schema: { name: SCHEMAS[job].name, strict: true, schema: schema ?? SCHEMAS[job].schema },
+      }
     : { type: 'json_object' };
 
   return { body: JSON.stringify(request), model: config.model };
@@ -261,16 +270,19 @@ export async function callJson({
   job,
   system,
   user,
+  schema,
 }: {
   job: Job;
   system: string;
   user: string;
+  /** Narrows this job's schema for this request only — see `analystSchemaFor`. */
+  schema?: Record<string, unknown>;
 }): Promise<{ data: Record<string, unknown>; meta: AiMeta }> {
   if (!getAiStatus().ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
 
   const config = jobConfig(job);
   const spec = specOf(config.model);
-  const { body, model } = buildRequestBody(job, system, user);
+  const { body, model } = buildRequestBody(job, system, user, schema);
 
   const bytes = Buffer.byteLength(body, 'utf8');
   if (bytes > 120_000) throw new AiError('AI 요청이 너무 큽니다.');

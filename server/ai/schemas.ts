@@ -171,6 +171,45 @@ export const SCHEMAS: Record<Job, { name: string; schema: JsonSchema }> = {
 };
 
 /**
+ * The analyst's schema with `finding.category` pinned to this user's own categories.
+ *
+ * Telling the model in prose which names are allowed did not hold. Two live gpt-5.4-mini runs
+ * answered `{category: "월별추이"}` and `{category: "요일별"}` — it had taken the newly added
+ * trend and day-of-week blocks for categories, which is an understandable reading of a payload
+ * where they sit alongside 카테고리별집계. The second run did it again *after* being given the
+ * exact list in the prompt and after a repair attempt, and the consultation fell through to the
+ * rule-based path before the strategist had spoken at all.
+ *
+ * An enum ends it: the API will not return a value outside the list, so the failure cannot
+ * happen rather than being discouraged from happening. `parseFinding` still checks, because a
+ * schema guarantees the shape and not the truth.
+ */
+export function analystSchemaFor(categories: string[]): JsonSchema | null {
+  if (!categories.length) return null;
+
+  const base = SCHEMAS['분석가'].schema as Record<string, any>;
+  const finding = base.properties.finding as Record<string, any>;
+
+  return {
+    ...base,
+    properties: {
+      ...base.properties,
+      finding: {
+        ...finding,
+        properties: {
+          ...finding.properties,
+          category: {
+            type: 'string',
+            enum: [...categories],
+            description: '관찰한 카테고리. 반드시 이 목록 안에서만 고르세요 — 입력 블록 이름은 카테고리가 아닙니다.',
+          },
+        },
+      },
+    },
+  };
+}
+
+/**
  * Renames the reviewer's ASCII schema fields back to the Korean keys `verdict.ts` reads.
  *
  * Every other job already used ASCII keys, so this is a no-op for them. Kept as one function so
