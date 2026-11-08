@@ -137,12 +137,23 @@ export default function PrivacyRoute() {
               yes="카테고리 이름 · 합계 · 횟수 · 기간 일수"
               no="가맹점 이름 · 개별 거래 · 카드번호 · 날짜별 내역"
             />
+            {/*
+              The exceptions are listed here rather than only on the screens that offer them,
+              because this is the page someone opens to find out what the app does with their
+              money — and a page that lists what is never sent, while one of the routes sends a
+              photograph of all of it, would be the most misleading screen in the app.
+            */}
             <Txt variant="caption" tone="muted">
-              예외가 둘 있고, 둘 다 따로 체크해야 합니다. 「정리하기」의{' '}
+              예외가 셋 있고, 셋 다 그때그때 따로 여쭤봅니다. 「정리하기」의{' '}
               <Txt variant="bodyStrong">모르는 가맹점 이름을 보내 자동 분류</Txt>는 그 가게{' '}
               <Txt variant="bodyStrong">이름만</Txt> 전송합니다. 「소비 분석」의{' '}
               <Txt variant="bodyStrong">지난 상담 기록도 함께 보내기</Txt>는 아래 기록을 전송합니다.
-              금액·날짜·횟수는 두 경우 모두 보내지 않습니다.
+            </Txt>
+            <Txt variant="caption" tone="clay">
+              가장 큰 예외는 <Txt variant="bodyStrong">사진으로 내역 가져오기</Txt>입니다. 사진 속 글자를
+              읽으려면 사진을 그대로 서버로 보내야 하므로, 위에서 「안 보냄」이라고 적은 가맹점 이름과 개별
+              거래도 사진 안에 담겨 함께 갑니다. 그래서 사진을 보낼 때마다 무엇이 가는지 보여드리고 따로
+              여쭤봅니다. 보낸 사진은 저장하지 않습니다. 파일로 가져오면 사진은 전혀 쓰지 않습니다.
             </Txt>
             <Num variant="caption" tone="faint">
               전송 대상 서버: {API_BASE_URL}

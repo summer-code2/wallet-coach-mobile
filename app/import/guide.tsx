@@ -164,11 +164,14 @@ export default function GuideRoute() {
 
         {error ? <Notice tone="alert" title="가져오지 못했어요" detail={error} /> : null}
 
+        {/* Two routes, two different answers, and they must not be averaged into one reassuring
+            sentence. This said neither ever leaves the phone, which stopped being true the day
+            the photo route started working. */}
         <Notice
           tone="quiet"
           glyph="🔒"
-          title="고른 파일과 사진은 이 폰을 떠나지 않습니다"
-          detail="외부 인식을 쓰게 되면 보내기 전에 따로 여쭤봅니다."
+          title="파일은 폰에서만 읽고, 사진은 보내야 읽습니다"
+          detail="파일은 이 폰 안에서 분석합니다. 사진은 글자를 읽으려면 AI 서버로 보내야 하고, 보내기 전에 무엇이 가는지 보여드리고 여쭤봅니다."
         />
       </ScrollView>
     </>
