@@ -43,6 +43,7 @@
     "ios": "expo start --ios",
     "android": "expo start --android",
     "server": "tsx server/index.ts",
+    "console": "expo start --web --port 8099",
     "server:watch": "tsx watch server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

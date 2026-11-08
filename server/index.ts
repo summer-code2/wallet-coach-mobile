@@ -23,6 +23,7 @@ import { config as loadEnv } from 'dotenv';
 
 import { AiError, getAiStatus } from './ai/provider';
 import { readSlice, sliceCostUsd, type VisionSlice } from './ai/vision';
+import { adminConfig, adminOverview, adminRun, adminRuns } from './admin';
 import { AssistError, runAssist } from './ai/assist';
 import { runTurn } from './agents/run';
 import { InputError } from '../src/domain/agents/sanitize';
@@ -188,6 +189,38 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
           : null,
       ready: status.ready,
     });
+  }
+
+  /*
+    The admin console's data.
+
+    Read-only, every one of them, and none of them can reach user data because this process
+    never receives any: no merchant name, no transaction row, no statement image is retained
+    past the request that carried it. What these expose is the operator's own system — spend,
+    configuration, and the run log — on a server that binds to a LAN the operator controls.
+
+    That is the whole access story, and it is deliberately not dressed up as more. There is no
+    login here, because a login that guards a dev server on your own Wi-Fi is theatre, and
+    theatre is worse than an honest README line: do not expose this port to the internet.
+  */
+  if (path === '/api/admin/overview' && request.method === 'GET') {
+    return json(response, 200, adminOverview());
+  }
+
+  if (path === '/api/admin/runs' && request.method === 'GET') {
+    return json(response, 200, adminRuns());
+  }
+
+  if (path.startsWith('/api/admin/runs/') && request.method === 'GET') {
+    const runId = decodeURIComponent(path.slice('/api/admin/runs/'.length));
+    // A run id is a UUID the server generated; anything else is not worth a filesystem read.
+    if (!/^[\w-]{1,64}$/.test(runId)) return json(response, 400, { error: '잘못된 실행 번호입니다.' });
+    const run = adminRun(runId);
+    return run ? json(response, 200, run) : json(response, 404, { error: '그런 실행 기록이 없습니다.' });
+  }
+
+  if (path === '/api/admin/config' && request.method === 'GET') {
+    return json(response, 200, adminConfig());
   }
 
   return json(response, 404, { error: '없는 경로입니다.' });

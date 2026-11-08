@@ -66,7 +66,10 @@ function Gate() {
   useEffect(() => {
     if (onboarded === null || !splashDone) return;
     const atOnboarding = segments[0] === 'onboarding';
-    if (!onboarded && !atOnboarding) router.replace('/onboarding');
+    /* The operator console is not the app. It has no first run, no stored state and nothing to
+       introduce, and bouncing an admin URL to a three-card welcome would be absurd. */
+    const atAdmin = segments[0] === 'admin';
+    if (!onboarded && !atOnboarding && !atAdmin) router.replace('/onboarding');
   }, [onboarded, splashDone, segments, router]);
 
   return (
