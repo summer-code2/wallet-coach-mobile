@@ -58,6 +58,55 @@ const object = (properties: Record<string, JsonSchema>): JsonSchema => ({
 });
 
 export const SCHEMAS: Record<Job, { name: string; schema: JsonSchema }> = {
+  /**
+   * Reading one slice of a statement screenshot.
+   *
+   * `kind` is the field that stops a month being counted twice. Card apps print a category
+   * subtotal directly above the purchases that make it up, and 현대카드's 소비분류 screen prints
+   * the month total above those — three kinds of number in one column, all formatted alike. The
+   * model is asked to label each one rather than to filter, because a row it was told to drop is
+   * a row nobody can audit; `reconcile` is what decides which are spent.
+   *
+   * `confidence` is per row and is used downstream: anything under NEEDS_REVIEW is put in front
+   * of the user before a single figure is computed from it.
+   */
+  vision: {
+    name: 'statement_slice',
+    schema: object({
+      rows: {
+        type: 'array',
+        maxItems: 30,
+        description:
+          '이미지에서 읽은 줄. 위에서 아래 순서로. 읽을 수 없으면 빈 배열. 추측해서 만들어내지 말 것.',
+        items: object({
+          kind: {
+            type: 'string',
+            enum: ['transaction', 'categoryTotal', 'monthTotal'],
+            description:
+              '개별 결제면 transaction. 카테고리 합계(예: "카페 64,100원")면 categoryTotal. 그 달 전체 합계면 monthTotal.',
+          },
+          date: nullableStr(
+            'YYYY-MM-DD. 줄에 "10.02"처럼 연도가 없으면 화면 위쪽 제목·기간 표기에서 연도를 찾아 붙일 것. ' +
+              '화면 어디에도 연도가 없으면 0000-MM-DD로 적을 것. 날짜 자체가 안 보이면 null.',
+          ),
+          time: nullableStr('HH:MM 24시간. 화면에 시각이 없으면 null.'),
+          merchant: nullableStr('가맹점 이름 그대로. 카드번호·계좌번호는 절대 넣지 말 것.'),
+          amount: {
+            type: ['number', 'null'],
+            description: '원 단위 숫자만. 쉼표와 "원" 제거. 취소·환불이면 음수. 못 읽으면 null.',
+          },
+          issuerCategory: nullableStr('카드사가 붙인 분류명이 보이면 그대로. 없으면 null.'),
+          label: nullableStr('합계 줄의 이름. transaction이면 null.'),
+          confidence: {
+            type: 'number',
+            minimum: 0,
+            maximum: 1,
+            description: '이 줄을 정확히 읽었다는 확신. 흐리거나 잘렸으면 0.5 아래로.',
+          },
+        }),
+      },
+    }),
+  },
   분석가: {
     name: 'analyst_turn',
     schema: object({

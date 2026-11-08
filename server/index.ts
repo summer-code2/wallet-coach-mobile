@@ -22,6 +22,7 @@ import { config as loadEnv } from 'dotenv';
  */
 
 import { AiError, getAiStatus } from './ai/provider';
+import { readSlice, sliceCostUsd, type VisionSlice } from './ai/vision';
 import { AssistError, runAssist } from './ai/assist';
 import { runTurn } from './agents/run';
 import { InputError } from '../src/domain/agents/sanitize';
@@ -49,6 +50,16 @@ const HOST = process.env.HOST ?? '0.0.0.0';
 /** Generous enough for a whole blackboard, small enough that nothing can flood memory. */
 const MAX_BODY_BYTES = 256 * 1024;
 
+/**
+ * The image route needs its own, larger ceiling.
+ *
+ * One slice is a downscaled JPEG, base64'd — a few hundred KB. The blackboard limit above would
+ * reject the first one, and raising that limit for every route would let a malformed consult
+ * body tie up eight megabytes of memory. So the cap is per route and this one is only reachable
+ * by the endpoint that genuinely carries a picture.
+ */
+const MAX_IMAGE_BODY_BYTES = 8 * 1024 * 1024;
+
 const json = (response: ServerResponse, status: number, body: unknown) => {
   const text = JSON.stringify(body);
   response.writeHead(status, {
@@ -59,12 +70,12 @@ const json = (response: ServerResponse, status: number, body: unknown) => {
   response.end(text);
 };
 
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(request: IncomingMessage, cap = MAX_BODY_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY_BYTES) throw new SyntaxError('본문이 너무 큽니다.');
+    if (size > cap) throw new SyntaxError('본문이 너무 큽니다.');
     chunks.push(chunk as Buffer);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -130,6 +141,53 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       console.error('[cleanup/assist]', error);
       return json(response, 500, { error: '정리 도우미를 실행하지 못했습니다.' });
     }
+  }
+
+  /**
+   * Reading one slice of a statement screenshot.
+   *
+   * One slice per request on purpose. A long capture becomes six or seven of these, and sending
+   * them together would mean one timeout loses the lot and one oversized body is rejected
+   * whole; separately, the phone can show progress, keep what already succeeded, and stop the
+   * moment the budget says no. The image is never written anywhere — it exists in this body and
+   * in the outbound call, and nowhere else.
+   */
+  if (path === '/api/vision/read' && request.method === 'POST') {
+    let body: unknown;
+    try {
+      body = await readJsonBody(request, MAX_IMAGE_BODY_BYTES);
+    } catch {
+      return json(response, 400, { error: '이미지를 읽지 못했습니다. 더 작게 잘라 보내주세요.' });
+    }
+
+    const slice = body as Partial<VisionSlice>;
+    if (typeof slice?.base64 !== 'string' || !slice.base64 || !/^[A-Za-z0-9+/=]+$/.test(slice.base64)) {
+      return json(response, 400, { error: '이미지 형식이 올바르지 않습니다.' });
+    }
+    const sourceImage = Number.isInteger(slice.sourceImage) ? Number(slice.sourceImage) : 0;
+
+    try {
+      const { rows, meta } = await readSlice({ base64: slice.base64, sourceImage });
+      return json(response, 200, { rows, meta, sourceImage });
+    } catch (error) {
+      if (error instanceof AiError) return json(response, 502, { error: error.message });
+      // Never the error object: it can carry the request body, and the body is the picture.
+      console.error('[vision/read] unexpected failure');
+      return json(response, 500, { error: '이미지를 인식하지 못했습니다.' });
+    }
+  }
+
+  /** What one slice can cost, so the app can price an import before the user agrees to it. */
+  if (path === '/api/vision/quote' && request.method === 'GET') {
+    const status = getAiStatus();
+    return json(response, 200, {
+      perSliceUsd: sliceCostUsd(),
+      remainingUsd:
+        status.spendLimitUsd !== null && status.reservedUsd !== null
+          ? Math.max(0, status.spendLimitUsd - status.reservedUsd)
+          : null,
+      ready: status.ready,
+    });
   }
 
   return json(response, 404, { error: '없는 경로입니다.' });

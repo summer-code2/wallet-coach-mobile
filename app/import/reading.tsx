@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
 import { Notice } from '@/ui/Notice';
@@ -18,14 +18,17 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
  * sweep over the thumbnail strip, which represents nothing and claims nothing.
  */
 export default function ReadingRoute() {
-  const { images, busy, error, extraction, run, reset } = useImport();
+  const { images, busy, error, extraction, progress, run, reset } = useImport();
+  /* Carried as a route param rather than held in the flow state: it is the answer to a question
+     asked on the previous screen, and routing back to that screen is how you change it. */
+  const { send } = useLocalSearchParams<{ send?: string }>();
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void run();
-  }, [run]);
+    void run(send === '1');
+  }, [run, send]);
 
   useEffect(() => {
     if (extraction) router.replace('/import/review');
@@ -53,12 +56,19 @@ export default function ReadingRoute() {
 
       <View style={{ alignItems: 'center', gap: space.sm }}>
         <Txt variant="title" center>
-          내역을 읽고 있어요
+          {progress?.phase === 'slicing' ? '사진을 다듬고 있어요' : '내역을 읽고 있어요'}
         </Txt>
         <Num variant="callout" tone="muted" center>
           이미지 {images.length}장
           {images.some(isLongCapture) ? ' · 긴 캡처 포함' : ''}
         </Num>
+        {/* A count of finished pieces, not a bar on a timer. The app's standing rule is that
+            progress must be something that actually happened. */}
+        {progress ? (
+          <Num variant="label" tone="pine" center accessibilityLiveRegion="polite">
+            {progress.phase === 'slicing' ? '자르는 중' : '읽는 중'} {progress.done}/{progress.total}
+          </Num>
+        ) : null}
       </View>
 
       <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
@@ -82,7 +92,9 @@ export default function ReadingRoute() {
 
       {busy ? (
         <Txt variant="caption" tone="faint" center accessibilityLiveRegion="polite">
-          거래를 찾고, 겹치는 내역을 합치고, 합계를 맞춰보는 중입니다.
+          {send === '1'
+            ? '겹치는 줄은 하나로 합치고, 합계가 맞는지 확인합니다.'
+            : '데모 내역을 불러오는 중입니다. 사진은 열지 않았습니다.'}
         </Txt>
       ) : null}
     </View>

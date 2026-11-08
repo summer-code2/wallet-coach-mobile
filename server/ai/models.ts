@@ -48,6 +48,14 @@ export type ModelSpec = {
   supportsTemperature: boolean;
   /** `response_format: {type:'json_schema', json_schema:{strict:true,…}}`. */
   supportsStructuredOutputs: boolean;
+  /**
+   * Whether the model accepts image content parts.
+   *
+   * Reading a statement screenshot is the one job here that needs it, and a model without it
+   * fails the call outright rather than degrading — so the vision path checks this flag before
+   * it reserves anything against the budget.
+   */
+  supportsImageInput: boolean;
   supportsReasoningEffort: boolean;
   /** Hard ceiling the API itself enforces, for validating our own caps. */
   maxOutputTokens: number;
@@ -68,6 +76,7 @@ export const MODELS = {
     tokenLimitParam: 'max_completion_tokens',
     supportsTemperature: false,
     supportsStructuredOutputs: true,
+    supportsImageInput: true,
     supportsReasoningEffort: true,
     maxOutputTokens: 128_000,
     contextWindow: 1_050_000,
@@ -81,6 +90,7 @@ export const MODELS = {
     tokenLimitParam: 'max_completion_tokens',
     supportsTemperature: false,
     supportsStructuredOutputs: true,
+    supportsImageInput: true,
     supportsReasoningEffort: true,
     maxOutputTokens: 128_000,
     contextWindow: 400_000,
@@ -95,6 +105,7 @@ export const MODELS = {
     tokenLimitParam: 'max_tokens',
     supportsTemperature: true,
     supportsStructuredOutputs: true,
+    supportsImageInput: true,
     supportsReasoningEffort: false,
     maxOutputTokens: 16_384,
     contextWindow: 128_000,
@@ -105,7 +116,7 @@ export const MODELS = {
 export type ModelKey = keyof typeof MODELS;
 
 /** Anything the server can call a model for. */
-export type Job = Role | 'assist';
+export type Job = Role | 'assist' | 'vision';
 
 export type JobConfig = {
   model: ModelKey;
@@ -147,6 +158,11 @@ export const JOBS: Record<Job, JobConfig> = {
   검토관: { model: 'gpt-5.4', maxOutputTokens: 1400, reasoningEffort: 'none', temperature: 0 },
   코치: { model: 'gpt-5.4', maxOutputTokens: 1800, reasoningEffort: 'none', temperature: 0.3 },
   assist: { model: 'gpt-5.4-mini', maxOutputTokens: 1600, reasoningEffort: 'none', temperature: 0.1 },
+  /* Reading a slice of a statement is transcription, not judgement: the mini model does it well,
+     and this is the job that runs many times for a single import, so its price per call is what
+     decides whether a long screenshot is affordable at all. Temperature 0 — there is exactly one
+     correct answer to "what does this row say". */
+  vision: { model: 'gpt-5.4-mini', maxOutputTokens: 1800, reasoningEffort: 'none', temperature: 0 },
 };
 
 /** The configuration this project shipped with, for the comparison harness. */
@@ -156,6 +172,7 @@ export const LEGACY_JOBS: Record<Job, JobConfig> = {
   검토관: { model: 'gpt-4o-mini', maxOutputTokens: 600, reasoningEffort: 'none', temperature: 0.2 },
   코치: { model: 'gpt-4o-mini', maxOutputTokens: 800, reasoningEffort: 'none', temperature: 0.2 },
   assist: { model: 'gpt-4o-mini', maxOutputTokens: 900, reasoningEffort: 'none', temperature: 0.2 },
+  vision: { model: 'gpt-4o-mini', maxOutputTokens: 1600, reasoningEffort: 'none', temperature: 0 },
 };
 
 /**

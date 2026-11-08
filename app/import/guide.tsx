@@ -44,7 +44,7 @@ export default function GuideRoute() {
       const images = await pickStatementImages();
       if (!images.length) return;
       beginImages(images, issuer?.name ?? '카드');
-      router.push('/import/reading');
+      router.push('/import/consent');
     } catch (cause) {
       setError(cause instanceof ImagePickError ? cause.message : '사진을 불러오지 못했어요.');
     } finally {
@@ -132,14 +132,13 @@ export default function GuideRoute() {
           </View>
 
           <Notice
-            tone="amber"
-            glyph="⚠️"
-            title="사진은 아직 읽지 못합니다"
-            detail="길든 짧든 글자를 인식하지 않습니다. 고른 사진은 열어보지도 않고, 화면 흐름용 예시 내역이 나옵니다. 실제 숫자는 위의 파일 경로로만 볼 수 있어요."
+            tone="quiet"
+            title="사진은 AI가 읽습니다"
+            detail="고른 사진을 AI 서버로 보내 글자를 읽습니다. 보내기 전에 한 번 더 여쭤봅니다. 긴 캡처는 잘라서 보내요."
           />
 
           <Button
-            label={busy ? '사진 앱 여는 중…' : '사진에서 고르기 (데모)'}
+            label={busy ? '사진 앱 여는 중…' : '사진에서 고르기'}
             kind="secondary"
             full
             busy={busy}

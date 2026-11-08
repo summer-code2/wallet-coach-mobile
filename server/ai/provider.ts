@@ -214,6 +214,15 @@ export function getAiStatus() {
  */
 export const __test = { reserve, settle };
 
+/**
+ * The budget guard, for the other call site in this server that bills the same account.
+ *
+ * `callVision` cannot go through `callJson` — it sends image parts, which `buildRequestBody`
+ * has no way to express — but it absolutely must go through the same ledger, or the $0.25 cap
+ * would only cover the consultation and an import could spend past it unnoticed.
+ */
+export const budget = { reserve, settle };
+
 export class AiError extends Error {}
 
 /** Raised when the model answered but the answer was unusable. Retryable; `AiError` is not. */

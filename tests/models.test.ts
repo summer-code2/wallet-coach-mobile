@@ -126,7 +126,10 @@ describe('request body', () => {
       if (mode) process.env.WALLET_COACH_MODELS = mode;
       else delete process.env.WALLET_COACH_MODELS;
       for (const job of ALL_JOBS) {
-        const line = schemaInstruction(job, job === 'assist' ? '{}' : SCHEMA_BY_ROLE[job]);
+        /* `assist` and `vision` have no hand-written prose schema to drift from — they were
+           born enforced — so the placeholder stands in for the prose branch's argument. */
+        const prose = job === 'assist' || job === 'vision' ? '{}' : SCHEMA_BY_ROLE[job];
+        const line = schemaInstruction(job, prose);
         expect(line, `${job}/${mode ?? 'current'}`).not.toContain('JSON 형식으로만');
         expect(line).toContain(SCHEMAS[job].name);
       }

@@ -133,3 +133,44 @@ export const postCleanupAssist = <T>(body: unknown) =>
 const PING_TIMEOUT_MS = 4_000;
 
 export const pingServer = () => request<{ ok: boolean }>('/api/health', undefined, PING_TIMEOUT_MS);
+
+/* ------------------------------------------------------------------ */
+/* Reading a statement screenshot                                      */
+/* ------------------------------------------------------------------ */
+
+export type VisionRow = {
+  kind: 'transaction' | 'categoryTotal' | 'monthTotal';
+  date: string | null;
+  time: string | null;
+  merchant: string | null;
+  amount: number | null;
+  issuerCategory: string | null;
+  label: string | null;
+  confidence: number;
+};
+
+/**
+ * What one slice of a screenshot can cost, and what is left in the budget.
+ *
+ * Asked before the user is shown the consent screen, so the figure they agree to is the real
+ * one rather than something hard-coded here that could drift from the server's price table.
+ */
+export type VisionQuote = { perSliceUsd: number; remainingUsd: number | null; ready: boolean };
+
+export const fetchVisionQuote = () => request<VisionQuote>('/api/vision/quote', undefined, PING_TIMEOUT_MS);
+
+/**
+ * Sends one slice to be read.
+ *
+ * Longer fuse than a normal request and shorter than a consultation turn: reading an image is
+ * slower than a text completion but it is transcription, not deliberation, so a slice that has
+ * not come back in fifty seconds is not going to.
+ */
+const VISION_TIMEOUT_MS = 50_000;
+
+export const postVisionSlice = (slice: { base64: string; sourceImage: number }) =>
+  request<{ rows: VisionRow[]; sourceImage: number }>(
+    '/api/vision/read',
+    { method: 'POST', body: JSON.stringify(slice) },
+    VISION_TIMEOUT_MS,
+  );

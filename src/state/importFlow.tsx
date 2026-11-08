@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { extractCloud, type CloudProgress } from '@/ocr/cloud';
 import { extractMock } from '@/ocr/mock';
 import { reconcile } from '@/ocr/reconcile';
 import type { Extraction, ExtractedRow, Reconciled } from '@/ocr/types';
@@ -21,12 +22,21 @@ export type ImportState = {
   result: Reconciled | null;
   busy: boolean;
   error: string;
+  /** Where the device is up to, so the reading screen can count rather than animate. */
+  progress: CloudProgress | null;
 };
 
 type ImportApi = ImportState & {
   beginImages: (images: PickedImage[], issuerName: string) => void;
-  /** Runs the extractor over the picked images. Safe to call once per entry into `reading`. */
-  run: () => Promise<void>;
+  /**
+   * Runs the extractor over the picked images. Safe to call once per entry into `reading`.
+   *
+   * `send` is the user's decision, taken on the consent screen and passed in rather than read
+   * from storage here. It is the difference between opening the pictures and not: `true` sends
+   * them to the model, `false` runs the demo stub. There is deliberately no default — a caller
+   * that forgets to decide should not silently transmit somebody's statement.
+   */
+  run: (send: boolean) => Promise<void>;
   editRow: (id: string, patch: Partial<ExtractedRow>) => void;
   removeRow: (id: string) => void;
   reset: () => void;
@@ -39,6 +49,7 @@ const empty: ImportState = {
   result: null,
   busy: false,
   error: '',
+  progress: null,
 };
 
 const Ctx = createContext<ImportApi | null>(null);
@@ -53,29 +64,38 @@ export function ImportProvider({ children }: { children: ReactNode }) {
   /**
    * Extraction.
    *
-   * Today this calls the stub in `src/ocr/mock.ts`, which never opens the images. The call shape
-   * is the one a real extractor will use, so swapping it is a one-line change here — and
-   * `extraction.source` travels with the rows so every screen below can tell the user which it
-   * was without this module having to remember to pass a flag.
+   * Two extractors, and which one runs is the user's call, not a config flag: `extractCloud`
+   * opens the pictures and sends them to the model, `extractMock` opens nothing and returns a
+   * fixture. `extraction.source` travels with the rows either way, so every screen below can
+   * tell the user which it was without this module remembering to pass a flag — and the demo
+   * banner on the review screen keys off that field rather than off a boolean somebody could
+   * forget to thread through.
    */
-  const run = useCallback(async () => {
-    setState((current) => ({ ...current, busy: true, error: '' }));
-    try {
-      const extraction = await extractMock(state.images.map((image) => ({ name: image.name })));
-      setState((current) => ({
-        ...current,
-        busy: false,
-        extraction,
-        result: reconcile(extraction.rows),
-      }));
-    } catch (cause) {
-      setState((current) => ({
-        ...current,
-        busy: false,
-        error: cause instanceof Error ? cause.message : '이미지를 읽지 못했어요.',
-      }));
-    }
-  }, [state.images]);
+  const run = useCallback(
+    async (send: boolean) => {
+      setState((current) => ({ ...current, busy: true, error: '', progress: null }));
+      try {
+        const extraction = send
+          ? await extractCloud(state.images, (progress) => setState((current) => ({ ...current, progress })))
+          : await extractMock(state.images.map((image) => ({ name: image.name })));
+        setState((current) => ({
+          ...current,
+          busy: false,
+          progress: null,
+          extraction,
+          result: reconcile(extraction.rows),
+        }));
+      } catch (cause) {
+        setState((current) => ({
+          ...current,
+          busy: false,
+          progress: null,
+          error: cause instanceof Error ? cause.message : '이미지를 읽지 못했어요.',
+        }));
+      }
+    },
+    [state.images],
+  );
 
   /**
    * A correction.
