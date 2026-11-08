@@ -46,8 +46,6 @@ export default function AnalysisRoute() {
     setProfile,
     consent,
     setConsent,
-    includeOutliers,
-    setIncludeOutliers,
     problems,
     ai,
     aiError,
@@ -83,7 +81,6 @@ export default function AnalysisRoute() {
     ? summary.caveats.filter((caveat) => !caveat.label.includes('분류하지 못한'))
     : summary.caveats;
 
-  const outliers = split?.outliers ?? [];
   const planPattern = patterns[0];
 
   const commitIncome = () => {
@@ -233,23 +230,12 @@ export default function AnalysisRoute() {
           </View>
         </Disclosure>
 
-        {/* 6 — can I trust this. */}
-        {outliers.length ? (
-          <Panel>
-            <SwitchRow
-              title={
-                '명세서 기간 밖 ' +
-                outliers.length +
-                '건(' +
-                won(outliers.reduce((sum, item) => sum + Math.abs(item.amount), 0)) +
-                ')도 포함하기'
-              }
-              detail="할부 원거래가 아니라 실제로 이 기간에 쓴 돈이라면 켜주세요."
-              value={includeOutliers}
-              onChange={setIncludeOutliers}
-            />
-          </Panel>
-        ) : null}
+        {/* 6 — can I trust this.
+             The "include rows outside the period" switch lived here. It only existed because the
+             app used to drop months on its own; now that everything uploaded is analysed there
+             is nothing to put back, and a toggle that changes a headline total is exactly the
+             kind of control nobody should have to understand. Anything odd about the range is
+             said in words below instead. */}
 
         {caveats.length ? (
           <Panel title="숫자를 믿기 전에" trailing={<Tag text={'확인 ' + caveats.length + '건'} tone="clay" />}>

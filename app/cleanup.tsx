@@ -22,7 +22,7 @@ import { EXCLUSION_HINT, EXCLUSION_LABEL, matchesRule, type Exclusion, type Rule
 import { remember } from '@/native/dictionary';
 import { postCleanupAssist } from '@/api/client';
 import { useSession } from '@/state/session';
-import { color, space, TOUCH } from '@/theme/tokens';
+import { color, radius, space, TOUCH } from '@/theme/tokens';
 
 /**
  * 정리하기 — everything the data cannot know, and nothing else.
@@ -64,36 +64,46 @@ const EXCLUSIONS: { value: Exclusion; label: string }[] = [
   { value: 'settled', label: EXCLUSION_LABEL.settled },
 ];
 
-/** The purchases inside one merchant group, with the time of each. */
+/**
+ * The purchases inside one merchant group, with the time of each.
+ *
+ * Capped at four with a count for the rest: the list is here to jog a memory, and a group of
+ * thirty 편의점 rows would push every other group off the screen. Four is enough to recognise
+ * a pattern and short enough that the control underneath stays in view.
+ */
+const SHOWN = 4;
+
 function Receipts({ group, rows }: { group: MerchantGroup; rows: Transaction[] }) {
   const mine = rows
     .filter((row) => group.merchants.includes(row.merchant) && row.amount > 0)
     .sort((a, b) => (a.date === b.date ? (a.time ?? '').localeCompare(b.time ?? '') : a.date.localeCompare(b.date)));
 
-  if (mine.length < 2) return null;
+  if (!mine.length) return null;
+  const hidden = mine.length - SHOWN;
 
   return (
-    <Disclosure summary="언제 썼는지 보기" count={mine.length}>
-      <View style={{ gap: space.sm }}>
-        {mine.map((row, index) => (
-          <View
-            key={index}
-            style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm }}
-          >
-            <View style={{ flexShrink: 1, gap: 1 }}>
-              <Txt variant="callout" numberOfLines={1}>
-                {row.merchant}
-              </Txt>
-              <Num variant="micro" tone="faint">
-                {row.date.slice(5).replace('-', '.')}
-                {row.time ? ` ${row.time}` : ''}
-              </Num>
-            </View>
-            <Num variant="bodyStrong">{won(row.amount)}</Num>
-          </View>
-        ))}
-      </View>
-    </Disclosure>
+    <View style={{ gap: 6, paddingLeft: space.sm, borderLeftWidth: 2, borderLeftColor: color.sunken }}>
+      {mine.slice(0, SHOWN).map((row, index) => (
+        <View
+          key={index}
+          style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm }}
+        >
+          <Txt variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {row.merchant}
+          </Txt>
+          <Num variant="micro" tone="faint">
+            {row.date.slice(5).replace('-', '.')}
+            {row.time ? ` ${row.time}` : ''}
+          </Num>
+          <Num variant="caption">{won(row.amount)}</Num>
+        </View>
+      ))}
+      {hidden > 0 ? (
+        <Num variant="micro" tone="faint">
+          외 {hidden}건
+        </Num>
+      ) : null}
+    </View>
   );
 }
 
@@ -457,43 +467,58 @@ export default function CleanupRoute() {
                   </View>
 
                   {/*
-                    What the group is actually made of.
+                    What the group is actually made of, shown rather than offered.
 
                     "GS25 외 3곳 · 4건 · 14,800원" is a thing you can label but not recognise, and
-                    labelling something you do not recognise is guessing. The individual
-                    purchases are already on the phone, so the group opens to show them with
-                    their times — "10.05 11:02" is what turns an anonymous 4,300원 into the
-                    coffee you bought on the way to the station.
+                    labelling something you do not recognise is guessing. These lines were behind
+                    a 언제 썼는지 보기 toggle; a disclosure you have to open to answer the question
+                    on the same row is a disclosure that should not exist.
                   */}
                   <Receipts group={group} rows={cleanupRows} />
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-                    <Segments options={EXCLUSIONS} value={choice} onChange={(next) => setChoice(group, next)} />
+                  {/*
+                    One control, not three.
 
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={group.label + ' 카테고리 고르기'}
-                      disabled={Boolean(choice)}
-                      onPress={() => setEditing(group)}
-                      style={({ pressed }) => ({
-                        minHeight: 38,
-                        marginLeft: 'auto',
-                        justifyContent: 'center',
-                        paddingHorizontal: space.md,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor:
-                          group.unclassified && !label && !choice ? color.pine : color.hairlineStrong,
-                        backgroundColor:
-                          group.unclassified && !label && !choice ? color.pineSoft : color.surface,
-                        opacity: choice ? 0.35 : pressed ? 0.75 : 1,
-                      })}
+                    업무·출장비 and 정산받음 used to be a segmented pair sitting on every row next
+                    to the category button — two controls answering a question most rows never
+                    raise, on every row. They are now the last two options inside the category
+                    sheet, because "이건 내 소비가 아니에요" is an answer to "이건 뭐예요", not a
+                    separate axis.
+                  */}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={group.label + ' 분류 고르기'}
+                    onPress={() => setEditing(group)}
+                    style={({ pressed }) => ({
+                      minHeight: 38,
+                      alignSelf: 'flex-start',
+                      justifyContent: 'center',
+                      paddingHorizontal: space.md,
+                      borderRadius: radius.sm,
+                      borderWidth: 1,
+                      borderColor: choice
+                        ? color.clayEdge
+                        : group.unclassified && !label
+                          ? color.brand
+                          : color.hairlineStrong,
+                      backgroundColor: choice
+                        ? color.claySoft
+                        : group.unclassified && !label
+                          ? color.brandSoft
+                          : color.surface,
+                      opacity: pressed ? 0.75 : 1,
+                    })}
+                  >
+                    <Txt
+                      variant="label"
+                      tone={choice ? 'clay' : group.unclassified && !label ? 'brand' : 'muted'}
                     >
-                      <Txt variant="label" tone={group.unclassified && !label ? 'pine' : 'muted'}>
-                        {label || (group.unclassified ? '어디인가요?' : group.category)} ▾
-                      </Txt>
-                    </Pressable>
-                  </View>
+                      {choice
+                        ? EXCLUSION_LABEL[choice]
+                        : label || (group.unclassified ? '어디인가요?' : group.category)}{' '}
+                      ▾
+                    </Txt>
+                  </Pressable>
                 </View>
               </View>
             );
@@ -586,9 +611,27 @@ export default function CleanupRoute() {
               detail={
                 editing && !labelOf(editing) && editing.category === category ? '지금은 이렇게 보고 있어요' : undefined
               }
-              selected={editing ? (labelOf(editing) || editing.category) === category : false}
+              selected={editing ? !choiceOf(editing) && (labelOf(editing) || editing.category) === category : false}
               onPress={() => {
-                if (editing) setLabel(editing, category);
+                if (editing) {
+                  setChoice(editing, undefined);
+                  setLabel(editing, category);
+                }
+                setEditing(null);
+              }}
+            />
+          ))}
+
+          {/* The money that is not the user's to cut. Same list, because answering "what is
+              this" with "not mine" is answering the same question. */}
+          {(['business', 'settled'] as const).map((action) => (
+            <SheetOption
+              key={action}
+              label={`내 소비 아님 · ${EXCLUSION_LABEL[action]}`}
+              detail={EXCLUSION_HINT[action]}
+              selected={editing ? choiceOf(editing) === action : false}
+              onPress={() => {
+                if (editing) setChoice(editing, action);
                 setEditing(null);
               }}
             />

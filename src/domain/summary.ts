@@ -80,8 +80,8 @@ export function buildSummary(
     fileCount: number;
     skippedRows: number;
     excludedTotal: number;
-    /** Rows set aside as outside the statement period — see lib/period.ts. */
-    outliers?: { count: number; total: number; months: string[] } | null;
+    /** Months that look like instalment history rather than spending — see domain/period.ts. */
+    thin?: { count: number; total: number; months: string[] } | null;
   },
 ): Summary {
   const days = analysis.period ? daysBetween(analysis.period.from, analysis.period.to) : 0;
@@ -114,12 +114,14 @@ export function buildSummary(
 
   const caveats: DataCaveat[] = [];
 
-  if (options.outliers && options.outliers.count > 0) {
+  /* Named, not removed. Everything uploaded is counted; this says which part of the range
+     looks like it came along for the ride. */
+  if (options.thin && options.thin.count > 0) {
     caveats.push({
-      label: `명세서 기간 밖 ${options.outliers.count}건을 뺐습니다`,
+      label: `${options.thin.months.join(', ')}은 거래가 몇 건뿐이에요`,
       detail:
-        `${options.outliers.months.join(', ')}자 거래예요. 이전에 산 물건의 할부 원거래일이 함께 찍힌 것으로 보여 ` +
-        '이번 기간 소비에서 제외했습니다. 아래에서 다시 포함할 수 있어요.',
+        '이전에 산 물건의 할부 원거래일이 함께 찍힌 것일 수 있어요. 분석에는 그대로 포함했으니, ' +
+        '그 달 금액이 평소와 다르면 참고해 주세요.',
     });
   }
 
@@ -181,7 +183,15 @@ export function buildSummary(
         return rows;
       }, [])
       .sort((a, b) => b.count - a.count || b.total - a.total),
-    income: compareToIncome(analysis.netTotal, profile.monthlyIncome, periodDays),
+    /*
+       Suppressed when the range is padded by what look like instalment original-purchase dates.
+       The comparison divides the total by the span in days, so those rows stretch the span and
+       understate the month — the original bug reported 19% of income for someone whose card
+       bill was more than their pay. Everything uploaded is still counted and still shown; it is
+       only this one derived ratio that cannot be trusted, and a number nobody can act on is
+       worse than its absence plus the caveat above.
+    */
+    income: options.thin?.count ? null : compareToIncome(analysis.netTotal, profile.monthlyIncome, periodDays),
     caveats,
   };
 }

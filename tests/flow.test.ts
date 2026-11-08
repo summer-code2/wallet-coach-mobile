@@ -5,7 +5,7 @@ import { groupMerchants } from '../src/domain/cleanup';
 import { dailyTotals } from '../src/domain/daily';
 import { mergeResults, parseTransactionFiles, type SourceFile } from '../src/domain/parse-file';
 import { categoryPatterns } from '../src/domain/patterns';
-import { outlierSummary, splitByPeriod } from '../src/domain/period';
+import { splitByPeriod, thinMonths } from '../src/domain/period';
 import { applyProfile, emptyProfile, type Profile } from '../src/domain/profile';
 import { buildSummary } from '../src/domain/summary';
 import { analyzeTransactions } from '../src/domain/transactions';
@@ -41,7 +41,7 @@ async function run(files: SourceFile[], profile: Profile = emptyProfile(), inclu
 
   const adjusted = applyProfile(parsed.transactions, profile);
   const split = splitByPeriod(adjusted.kept);
-  const inPeriod = includeOutliers ? [...split.kept, ...split.outliers] : split.kept;
+  const inPeriod = split.kept;
 
   const analysis = analyzeTransactions(inPeriod);
   const patterns = categoryPatterns(inPeriod);
@@ -51,7 +51,7 @@ async function run(files: SourceFile[], profile: Profile = emptyProfile(), inclu
     fileCount: Math.max(1, parsed.files.length),
     skippedRows: parsed.skipped.length,
     excludedTotal: adjusted.excludedTotal,
-    outliers: includeOutliers ? null : outlierSummary(split),
+    thin: thinMonths(split),
   });
 
   const facts: Facts = {
@@ -116,14 +116,16 @@ describe('upload → analysis, end to end', () => {
     expect(outcomes.filter((item) => item.status === 'error')).toHaveLength(1);
   });
 
-  it('sets an instalment’s original purchase date outside the period, and can put it back', async () => {
-    const excluded = await run([file('installment-statement.csv')]);
-    const included = await run([file('installment-statement.csv'), file('installment-statement.csv')].slice(0, 1), emptyProfile(), true);
+  it('counts an instalment’s original purchase date, and says the month looks thin', async () => {
+    /* The behaviour this replaced excluded those rows. It produced a better income ratio and a
+       total that silently covered less than the user uploaded; the ratio is now withheld
+       instead, and every row is counted. See tests/period.test.ts for the full contract. */
+    const { split, summary, parsed } = await run([file('installment-statement.csv')]);
 
-    expect(excluded.split.outliers.length).toBeGreaterThan(0);
-    // Letting the outliers back in must raise the total and lengthen the period, not quietly agree.
-    expect(included.summary.netTotal).toBeGreaterThan(excluded.summary.netTotal);
-    expect(excluded.summary.caveats.some((caveat) => caveat.label.includes('기간 밖'))).toBe(true);
+    expect(split.outliers).toHaveLength(0);
+    expect(split.kept).toHaveLength(parsed.transactions.length);
+    expect(summary.caveats.some((caveat) => caveat.label.includes('거래가 몇 건뿐'))).toBe(true);
+    expect(summary.income).toBeNull();
   });
 
   it('builds the per-day strip over the detected period', async () => {

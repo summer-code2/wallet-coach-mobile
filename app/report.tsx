@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { rememberKeep, rememberPlan } from '@/native/coach-memory';
@@ -21,7 +21,37 @@ import { habitLines } from '@/domain/patterns';
 import { sameFigures } from '@/domain/plan';
 import { useSession } from '@/state/session';
 import { leaveFlow } from '@/state/navigation';
-import { space } from '@/theme/tokens';
+import { color, radius, space } from '@/theme/tokens';
+
+/**
+ * A titled run of content on the page itself, rather than inside a box.
+ *
+ * The report was seven stacked panels with seven titles, which is what made it read as a form
+ * rather than as a document — every block looked equally important because every block had the
+ * same frame. Boxes are now spent only on things that are genuinely objects: the plan, the
+ * month's figures. Everything else is a heading and its content.
+ */
+function Section({
+  title,
+  trailing,
+  children,
+}: {
+  title: string;
+  trailing?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
+        <Txt variant="heading" style={{ flexShrink: 1 }}>
+          {title}
+        </Txt>
+        {trailing}
+      </View>
+      {children}
+    </View>
+  );
+}
 
 /**
  * 리포트 — the thing the user walks away with.
@@ -167,92 +197,99 @@ export default function ReportRoute() {
 
         {stopReason ? <Notice tone="alert" title="짚어둘 점" detail={stopReason} /> : null}
 
-        {/* 2 — the plan, and where its money came from. */}
+        {/*
+          2 — the plan.
+
+          One card, with its arithmetic folded underneath rather than given a panel of its own.
+          The working is evidence for anyone who wants it; it was sitting between the plan and
+          the context as though it were a third thing to read.
+        */}
         {plan ? (
-          <>
-            <Panel title="실천 플랜">
-              <PlanCard plan={plan} tone="final" />
-            </Panel>
-            <Panel title="예상 절감액 계산 근거">
+          <Section title="실천 플랜">
+            <PlanCard plan={plan} tone="final" />
+            <Disclosure summary="이 금액이 나온 계산">
               <SavingsWorking plan={plan} />
-            </Panel>
-          </>
+            </Disclosure>
+          </Section>
         ) : null}
 
-        {/* 3 — the context the plan sits in. The full breakdown stays on 분석, where it was earned. */}
-        <Panel title="핵심 지출 요약">
-          <FigureRow>
-            <Figure label="이 기간에 쓴 돈" value={won(summary.netTotal)} hint={'한 달 환산 ' + won(summary.monthlyPace)} />
-            {summary.top ? (
-              <Figure
-                label="가장 많이 쓴 곳"
-                value={summary.top.category}
-                hint={won(summary.top.total) + ' · ' + Math.round(summary.top.share * 100) + '%'}
-              />
-            ) : null}
-          </FigureRow>
-          {summary.income ? (
-            <View style={{ marginTop: space.lg }}>
+        {/*
+          3 + 4 — the month, and the habit inside it.
+
+          These were two panels of two figures each. A panel is a box that says "separate
+          object", and four numbers about one month are not four objects — they are a strip.
+          Merged, and the habit lines sit under them as what they are: the sentences those
+          numbers add up to.
+        */}
+        <Section title="이 기간은 이랬어요" trailing={focus ? <Tag text={focus.category} tone="pine" /> : undefined}>
+          <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: space.lg, gap: space.lg }}>
+            <FigureRow>
+              <Figure label="쓴 돈" value={won(summary.netTotal)} hint={'한 달 환산 ' + won(summary.monthlyPace)} />
+              {summary.top ? (
+                <Figure
+                  label="가장 많이 쓴 곳"
+                  value={summary.top.category}
+                  hint={won(summary.top.total) + ' · ' + Math.round(summary.top.share * 100) + '%'}
+                />
+              ) : null}
+            </FigureRow>
+
+            {summary.income ? (
               <Figure
                 label="월급 대비"
                 value={Math.round(summary.income.ratio * 100) + '%'}
                 tone={summary.income.ratio > 1 ? 'clay' : 'pine'}
                 hint={'월 실수령 ' + won(summary.income.monthlyIncome) + ' 기준'}
               />
-            </View>
-          ) : null}
-        </Panel>
+            ) : null}
 
-        {/* 4 — the habit behind the plan. */}
-        {habits.length ? (
-          <Panel
-            title="주요 소비 습관"
-            trailing={focus ? <Tag text={focus.category} tone="pine" /> : undefined}
-            footnote="올린 거래에서 직접 센 값입니다."
-          >
-            <View style={{ gap: space.sm }}>
-              {habits.map((line) => (
-                <View key={line} style={{ flexDirection: 'row', gap: space.sm }}>
-                  <Txt variant="body" tone="faint">
-                    ·
-                  </Txt>
-                  <Num variant="body" style={{ flex: 1 }}>
+            {habits.length ? (
+              <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: color.sunken, paddingTop: space.lg }}>
+                {habits.map((line) => (
+                  <Num key={line} variant="body">
                     {line}
                   </Num>
-                </View>
-              ))}
-            </View>
-          </Panel>
-        ) : null}
+                ))}
+              </View>
+            ) : null}
+          </View>
+        </Section>
 
-        {/* 5 — what the reviewer checked. */}
+        {/*
+          5 — the verdict, as one line.
+
+          The reviewer's figures are the strongest evidence in the report and the least read
+          part of it. The verdict stays visible; the checks fold, with their count in the
+          summary so opening them is an informed choice.
+        */}
         {lastReview ? (
-          <Panel
-            title="검토 결과"
+          <Section
+            title="검토관의 판정"
             trailing={
               lastReview.approved ? <Tag text="승인" tone="pine" glyph="✓" /> : <Tag text="반려" tone="clay" glyph="↩" />
             }
           >
             {lastReview.checks.length ? (
-              <View style={{ gap: space.md }}>
-                {/* Says what these figures are about, whenever that is not the plan shown above. */}
+              <>
                 {!reviewCoversPlan && reviewedPlan ? (
                   <Txt variant="caption" tone="muted">
-                    아래 항목은 검토관이 실제로 본 제안({planLine(reviewedPlan)})을 대조한 결과예요. 위의 최종
-                    플랜은 그 지적을 받은 뒤 코치가 다시 쓴 것이라 수치가 다릅니다.
+                    아래는 검토관이 실제로 본 제안({planLine(reviewedPlan)})을 대조한 결과예요. 위의 최종 플랜은 그
+                    지적을 받은 뒤 코치가 다시 쓴 것이라 수치가 다릅니다.
                   </Txt>
                 ) : null}
-                <ReviewChecks checks={lastReview.checks} />
+                <Disclosure summary="무엇을 대조했는지" count={lastReview.checks.length}>
+                  <ReviewChecks checks={lastReview.checks} />
+                </Disclosure>
                 {!lastReview.approved && lastReview.ground ? (
                   <Notice tone="alert" title="해소되지 않은 쟁점" detail={lastReview.ground} />
                 ) : null}
-              </View>
+              </>
             ) : (
               <Txt variant="body" tone="muted">
                 {lastReview.ground ?? '확인한 항목이 없습니다.'}
               </Txt>
             )}
-          </Panel>
+          </Section>
         ) : null}
 
         {/* 6 — did it actually work. The only place 실제 감소액 appears. */}

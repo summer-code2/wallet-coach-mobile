@@ -105,14 +105,16 @@ describe('buildSummary caveats', () => {
     expect(summary.caveats.some((item) => item.label.includes('분류하지 못한 지출'))).toBe(false);
   });
 
-  it('explains rows set aside as outside the statement period', () => {
+  it('names a month that looks like instalment history, without removing it', () => {
     const summary = summaryOf(month, emptyProfile(), {
-      outliers: { count: 2, total: 1_800_000, months: ['2026-03'] },
+      thin: { count: 2, total: 1_800_000, months: ['2026-03'] },
     });
-    const caveat = summary.caveats.find((item) => item.label.includes('기간 밖'));
-    expect(caveat?.label).toContain('2건');
+    const caveat = summary.caveats.find((item) => item.label.includes('2026-03'));
     expect(caveat?.detail).toContain('할부');
-    expect(caveat?.detail).toContain('2026-03');
+    // The point of the rewrite: it says the rows were kept, not that they were dropped.
+    expect(caveat?.detail).toContain('그대로 포함');
+    // And the one figure that cannot survive a padded range is withheld.
+    expect(summary.income).toBeNull();
   });
 
   it('surfaces skipped rows, duplicate charges and a short period', () => {

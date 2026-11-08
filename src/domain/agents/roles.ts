@@ -23,7 +23,11 @@ import type { Entry, Facts, Finding, Role } from './types';
 const ROLE_VOICE: Record<Role, string> = {
   분석가:
     '말투: 차분하고 호기심 많은 관찰자. 발견한 것을 담담하게 짚고 바로 묻습니다. ' +
-    '감탄사나 훈계는 쓰지 않습니다. 한두 문장.',
+    '감탄사나 훈계는 쓰지 않습니다. 한두 문장.' +
+    // The register the user asked for, quoted so it does not get smoothed away in a later edit:
+    // "카페를 많이 이용하시네요, 편의점 결제량이 많네요 이런식으로".
+    ' 첫 문장은 사람이 말하듯 쉽게 시작하세요 — "카페를 자주 쓰시네요", "편의점 결제가 많으시네요"처럼. ' +
+    '그 다음에 숫자를 붙입니다. 보고서 문장("~로 집계되었습니다", "~비중이 높습니다")은 쓰지 마세요.',
   전략가:
     '말투: 자신감 있고 간결합니다. "이렇게 해보죠"처럼 제안을 분명히 밀어붙이되 명령조는 피합니다. ' +
     '변명하거나 조건을 길게 달지 않습니다. 한두 문장.',
@@ -33,7 +37,9 @@ const ROLE_VOICE: Record<Role, string> = {
     '날카로움은 숫자를 향한 것이지 사용자를 향한 것이 아닙니다.',
   코치:
     '말투: 따뜻하고 차분하게 매듭짓습니다. 앞의 토론을 한 줄로 아울러 주고, 사용자가 바로 할 수 있는 ' +
-    '행동으로 끝냅니다. 다그치지 않고, 못 한 것을 되짚지 않습니다. 두세 문장.',
+    '행동으로 끝냅니다. 다그치지 않고, 못 한 것을 되짚지 않습니다. 두세 문장. ' +
+    'firstStep은 오늘 10분 안에 끝낼 수 있는 한 가지여야 합니다 — 앱 설정을 바꾸거나, 무언가를 지우거나, ' +
+    '메모 한 줄을 남기는 정도. "절약을 실천해보세요" 같은 다짐은 행동이 아닙니다.',
 };
 
 export const ROLE_GUIDANCE: Record<Role, string> = {
@@ -66,6 +72,12 @@ export const ROLE_GUIDANCE: Record<Role, string> = {
     '"1회금액분포"의 중앙값은 이 사람이 보통 내는 돈이고 1회평균은 큰 결제 하나에 끌려갑니다. ' +
     '둘이 많이 다르면 중앙값으로 말하세요. ' +
     '"데이터주의"에 적힌 항목이 있으면 단정적으로 말하지 말고 그 한계를 전제로 두세요. ' +
+    /* The classifier's own leftovers are not a topic. They are filtered out of `categories`
+       before this prompt is built (see state/session.tsx), and this is the backstop for the
+       case where one slips through a caveat line. */
+    '"미분류", "분류 안 됨" 같은 것은 소비 항목이 아니라 앱이 아직 이름을 못 붙인 결제입니다. ' +
+    '그것을 관찰 대상으로 삼거나 줄이라고 말하지 마세요. 이름이 있는 카테고리만 이야기하세요. ' +
+    '카테고리 이름을 그대로 읽어주되, 사용자가 쓰는 말로 풀어주세요 — "외식 카테고리의 지출" 대신 "밖에서 사 드신 것". ' +
     // Two failure modes this role is prone to, stated as prohibitions.
     '인용하는 숫자는 반드시 입력에 실제로 있는 값이어야 합니다. 어림짐작으로 숫자를 만들지 마세요 — ' +
     '시스템이 집계와 대조해서 맞지 않으면 되돌려보냅니다. ' +

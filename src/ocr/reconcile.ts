@@ -1,3 +1,4 @@
+import { classifyMerchant } from '../domain/categorize';
 import type { DuplicatePair, ExtractedRow, Reconciled } from './types';
 import { NEEDS_REVIEW } from './types';
 import type { Transaction } from '@/domain/transactions';
@@ -99,17 +100,23 @@ export function reconcile(rows: ExtractedRow[]): Reconciled {
  * Called only after the user has reviewed them. `issuerCategory` carries the card company's own
  * label; `category` starts as that label so the first analysis is not a wall of 미분류, and the
  * user's own corrections still override it exactly as they do for an uploaded file.
+ *
+ * When the card company printed no label — which is most 이용내역 screens — the merchant name is
+ * classified here, exactly as the file path does it. Leaving that out is what sent every GS25,
+ * CU and 세븐일레븐 in a screenshot to 미분류 and then asked the user to label shops the app has
+ * known by name since the first version. A category the app can work out is not a question.
  */
 export function toTransactions(rows: ExtractedRow[], fileName: string): Transaction[] {
   return rows
     .filter((row) => row.kind === 'transaction' && row.date && row.merchant && typeof row.amount === 'number')
     .map((row, index) => {
       const amount = row.amount as number;
+      const merchant = (row.merchant as string).trim();
       return {
         date: row.date as string,
         ...(row.time ? { time: row.time } : {}),
-        merchant: (row.merchant as string).trim(),
-        category: row.issuerCategory?.trim() || '미분류',
+        merchant,
+        category: row.issuerCategory?.trim() || classifyMerchant(merchant) || '미분류',
         ...(row.issuerCategory ? { issuerCategory: row.issuerCategory.trim() } : {}),
         amount: Math.abs(amount),
         // 1-based and stable, so a row on screen can be traced back to its position in the list.

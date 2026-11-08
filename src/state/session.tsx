@@ -23,7 +23,7 @@ import {
   type TransactionTable,
 } from '@/domain/parse-file';
 import { categoryPatterns, type CategoryPattern } from '@/domain/patterns';
-import { outlierSummary, splitByPeriod, type PeriodSplit } from '@/domain/period';
+import { splitByPeriod, thinMonths, type PeriodSplit } from '@/domain/period';
 import {
   applyProfile,
   describeRule,
@@ -32,7 +32,7 @@ import {
   type Profile,
   type ProfileResult,
 } from '@/domain/profile';
-import { buildSummary, type Summary } from '@/domain/summary';
+import { buildSummary, UNCLASSIFIED, type Summary } from '@/domain/summary';
 import { analyzeTransactions, type Analysis, type Transaction } from '@/domain/transactions';
 import type { Facts } from '@/domain/agents/types';
 import { loadDictionary } from '@/native/dictionary';
@@ -262,8 +262,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    */
   const split = useMemo(() => (adjusted ? splitByPeriod(adjusted.kept) : null), [adjusted]);
   const inPeriod = useMemo(
-    () => (split ? (includeOutliers ? [...split.kept, ...split.outliers] : split.kept) : []),
-    [split, includeOutliers],
+    /* Everything uploaded. The period is no longer narrowed behind the user's back — see
+       domain/period.ts for why that protection became a caveat instead. */
+    () => split?.kept ?? [],
+    [split],
   );
 
   const analysis = useMemo(() => (split ? analyzeTransactions(inPeriod) : null), [split, inPeriod]);
@@ -278,10 +280,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             fileCount: Math.max(1, parsed.files.length),
             skippedRows: parsed.skipped.length,
             excludedTotal: adjusted.excludedTotal,
-            outliers: includeOutliers ? null : outlierSummary(split),
+            thin: thinMonths(split),
           })
         : null,
-    [analysis, parsed, adjusted, split, profile, includeOutliers],
+    [analysis, parsed, adjusted, split, profile],
   );
 
   /* The shape of the month, beyond its totals. All counted from the same rows. */
@@ -310,17 +312,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         ? {
             periodDays: summary.periodDays,
             fileCount: summary.fileCount,
-            // Only the category rollups ever leave the device — never a merchant name or a row.
-            categories: summary.categories.map((item) => ({
-              category: item.category,
-              total: item.total,
-              count: item.count,
-            })),
-            repeated: summary.repeated,
-            patterns,
+            /*
+              Only the category rollups ever leave the device — never a merchant name or a row.
+
+              미분류 is dropped before they go. It is not a category, it is the absence of one,
+              and handing it over put the coaches in the position of discussing it: "미분류가
+              23%로 가장 큽니다" is a sentence about the app's own classifier, not about the
+              user's spending, and it is useless advice however well phrased. The user's note
+              on this was blunt — "뭐 미분류 어쩌고 이런거말고, 카페를 많이 이용하시네요
+              편의점결제량이 많네요 이런식으로".
+
+              Nothing is hidden by this: how much is unclassified already reaches them as a
+              caveat below, which is the honest form — a limit on the data rather than a thing
+              to have an opinion about. Filtering it out of `categories` also keeps it out of
+              `targetableFigures`, so no plan can be written against it.
+            */
+            categories: summary.categories
+              .filter((item) => item.category !== UNCLASSIFIED)
+              .map((item) => ({
+                category: item.category,
+                total: item.total,
+                count: item.count,
+              })),
+            repeated: summary.repeated.filter((item) => item.category !== UNCLASSIFIED),
+            patterns: patterns.filter((item) => item.category !== UNCLASSIFIED),
             ...(monthly.length > 1 ? { monthly } : {}),
             weekdays,
-            unitSpread: spread,
+            unitSpread: spread.filter((item) => item.category !== UNCLASSIFIED),
             // Labels only; the detail sentences stay on the phone. Capture warnings go first —
             // "half the month is missing" changes how everything below it should be read.
             caveats: [...importCaveats, ...summary.caveats.map((caveat) => caveat.label)],
