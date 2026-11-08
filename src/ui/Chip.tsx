@@ -33,8 +33,8 @@ export function Chip({
         paddingVertical: space.sm,
         borderRadius: radius.pill,
         borderWidth: 1,
-        borderColor: selected ? color.ink : color.hairlineStrong,
-        backgroundColor: selected ? color.ink : color.surface,
+        borderColor: selected ? color.brand : color.hairlineStrong,
+        backgroundColor: selected ? color.brand : color.surface,
         opacity: disabled ? 0.4 : pressed ? 0.78 : 1,
       })}
     >
@@ -87,8 +87,8 @@ export function Segments<T extends string>({
               paddingHorizontal: space.md,
               borderRadius: radius.sm,
               borderWidth: 1,
-              borderColor: on ? color.ink : color.hairlineStrong,
-              backgroundColor: on ? color.ink : color.surface,
+              borderColor: on ? color.brand : color.hairlineStrong,
+              backgroundColor: on ? color.brand : color.surface,
               opacity: disabled ? 0.35 : pressed ? 0.78 : 1,
             })}
           >

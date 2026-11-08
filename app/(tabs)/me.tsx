@@ -62,7 +62,7 @@ export default function MeRoute() {
       <View style={{ gap: space.md }}>
         <Field
           label="월 실수령액"
-          hint="월급에서 이 소비가 얼마나 차지하는지 계산할 때만 씁니다. 비워두어도 분석은 그대로 됩니다. 이 폰에만 남고 전송되지 않습니다."
+          hint="비율 계산에만 씁니다. 이 폰에만 남아요."
           value={income}
           onChangeText={setIncome}
           onSubmit={commitIncome}

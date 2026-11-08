@@ -179,7 +179,7 @@ export default function AnalysisRoute() {
           <Panel
             title="하루 중 언제"
             trailing={<Tag text={planPattern.category} tone="pine" />}
-            footnote="명세서에 이용 시각이 있을 때만 나옵니다. 시각이 없는 파일에서는 이 항목이 비어 있어요."
+            footnote="명세서에 이용 시각이 있을 때만 나옵니다."
           >
             <TimeBands bands={planPattern.bands} />
           </Panel>
@@ -209,7 +209,7 @@ export default function AnalysisRoute() {
         <Disclosure summary={profile.monthlyIncome ? '월 실수령액 (입력됨)' : '월 실수령액 넣기'}>
           <Field
             label="월 실수령액"
-            hint="월급에서 이 소비가 얼마나 차지하는지 계산할 때만 씁니다. 비워두어도 분석은 그대로 됩니다. 폰에만 남고 전송되지 않습니다."
+            hint="비율 계산에만 씁니다. 이 폰에만 남아요."
             value={income}
             onChangeText={setIncome}
             onSubmit={commitIncome}
@@ -301,7 +301,8 @@ export default function AnalysisRoute() {
           <SwitchRow
             tone="quiet"
             title="카테고리 합계를 외부 AI에 보내는 데 동의합니다"
-            detail="보내는 것은 카테고리 이름·합계·횟수·요일별 분포와 대화 내용뿐입니다. 가맹점명, 카드번호, 개별 거래, 날짜는 보내지 않습니다. 동의하지 않으면 규칙 기반으로만 계산합니다."
+            detail="보냄 · 카테고리 이름·합계·횟수·요일 분포와 대화
+안 보냄 · 가맹점명·카드번호·개별 거래·날짜"
             value={consent}
             onChange={setConsent}
           />

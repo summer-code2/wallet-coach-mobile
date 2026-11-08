@@ -34,9 +34,7 @@ export function Disclosure({
   return (
     <View
       style={{
-        borderWidth: 1,
-        borderColor: color.hairline,
-        borderRadius: radius.md,
+        borderRadius: radius.lg,
         backgroundColor: color.surface,
         overflow: 'hidden',
       }}
@@ -66,8 +64,8 @@ export function Disclosure({
             {count.toLocaleString('ko-KR')}건
           </Num>
         ) : null}
-        <Txt variant="caption" tone="faint">
-          {open ? '접기 ▴' : '열기 ▾'}
+        <Txt variant="label" tone="brand">
+          {open ? '접기' : '열기'}
         </Txt>
       </Pressable>
 

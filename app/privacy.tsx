@@ -161,7 +161,7 @@ export default function PrivacyRoute() {
         <Notice
           tone="quiet"
           title="새로고침하면 분석이 사라집니다"
-          detail="서버에 저장하지 않기로 했기 때문입니다. 다음 달 비교는 같은 세션에서 두 번째 파일을 올려 진행하세요."
+          detail="서버에 저장하지 않기 때문입니다. 다음 달 비교는 파일을 한 번 더 올려 진행하세요."
         />
 
         {/* What is in the coaching history, in full. A record of what someone promised is worth

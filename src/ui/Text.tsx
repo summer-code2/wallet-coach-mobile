@@ -11,12 +11,14 @@ import { color, type } from '@/theme/tokens';
  */
 
 type Variant = keyof Omit<typeof type, 'nums'>;
-type Tone = 'ink' | 'muted' | 'faint' | 'pine' | 'clay' | 'onDark';
+type Tone = 'ink' | 'muted' | 'faint' | 'brand' | 'pine' | 'clay' | 'onDark';
 
 const TONE: Record<Tone, string> = {
   ink: color.ink,
   muted: color.inkMuted,
   faint: color.inkFaint,
+  /** Tappable. Only ever on something that responds to a press. */
+  brand: color.brand,
   pine: color.pine,
   clay: color.clay,
   onDark: color.onDark,

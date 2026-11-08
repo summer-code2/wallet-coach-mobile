@@ -6,9 +6,17 @@ import { color, radius, space } from '@/theme/tokens';
 /**
  * A group of related content on the page.
  *
- * Not a "card": it has a hairline and no shadow, and adjacent panels are separated by the page
- * gap rather than by elevation. The web build reached for a drop-shadowed card for every single
- * block, which flattened the hierarchy — if everything floats, nothing is above anything else.
+ * Borderless, and that is the point. v2 drew a hairline around every panel on a near-white
+ * canvas, so a screen with five groups had five outlines competing with its content. On the grey
+ * ground a white rectangle already *is* a bounded object: the step in lightness does the work the
+ * line was doing, which is why removing the line made the page quieter rather than vaguer.
+ *
+ * No shadow either. The web build reached for a drop-shadowed card for every block, which
+ * flattens hierarchy — if everything floats, nothing is above anything else. Elevation in this
+ * app is reserved for things that genuinely float over the page: the pinned action bar, a sheet.
+ *
+ * The tinted tones keep a border, because a tint one or two percent off the canvas is not a
+ * reliable edge on every display — pineSoft against the grey ground is a 3% step.
  */
 export function Panel({
   title,
@@ -30,18 +38,18 @@ export function Panel({
   style?: ViewStyle;
 }) {
   const skin: Record<string, ViewStyle> = {
-    surface: { backgroundColor: color.surface, borderColor: color.hairline },
-    quiet: { backgroundColor: color.sunken, borderColor: color.hairline },
-    alert: { backgroundColor: color.claySoft, borderColor: color.clayEdge },
-    pine: { backgroundColor: color.pineSoft, borderColor: color.pineEdge },
+    surface: { backgroundColor: color.surface, borderWidth: 0 },
+    quiet: { backgroundColor: color.sunken, borderWidth: 0 },
+    alert: { backgroundColor: color.claySoft, borderWidth: 1, borderColor: color.clayEdge },
+    pine: { backgroundColor: color.pineSoft, borderWidth: 1, borderColor: color.pineEdge },
   };
 
   return (
     <View
       style={[
-        { borderRadius: radius.lg, borderWidth: 1, overflow: 'hidden' },
+        { borderRadius: radius.lg, overflow: 'hidden' },
         skin[tone],
-        padded && { paddingHorizontal: space.base, paddingVertical: space.base },
+        padded && { paddingHorizontal: space.lg, paddingVertical: space.lg },
         style,
       ]}
     >
@@ -53,8 +61,8 @@ export function Panel({
             justifyContent: 'space-between',
             gap: space.sm,
             marginBottom: space.md,
-            paddingHorizontal: padded ? 0 : space.base,
-            paddingTop: padded ? 0 : space.base,
+            paddingHorizontal: padded ? 0 : space.lg,
+            paddingTop: padded ? 0 : space.lg,
           }}
         >
           <Txt variant="heading" style={{ flexShrink: 1 }}>
@@ -70,7 +78,7 @@ export function Panel({
         <Txt
           variant="caption"
           tone="faint"
-          style={{ marginTop: space.md, paddingHorizontal: padded ? 0 : space.base, paddingBottom: padded ? 0 : space.base }}
+          style={{ marginTop: space.md, paddingHorizontal: padded ? 0 : space.lg, paddingBottom: padded ? 0 : space.lg }}
         >
           {footnote}
         </Txt>

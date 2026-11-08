@@ -8,9 +8,13 @@ type Kind = 'primary' | 'secondary' | 'ghost' | 'danger';
 /**
  * The one button.
  *
- * `primary` is ink, not a brand colour, so on every screen the darkest thing is the next action
- * and the pine used for amounts never competes with it. There is no third filled variant: a
- * screen that needs two equally loud buttons has not decided what it wants the user to do.
+ * `primary` is the brand blue. v2 made it ink on the theory that the darkest thing on a screen
+ * should be the next action; in practice that meant the action looked like the headings, and
+ * finding it required reading. A single saturated hue reserved for "you can press this" is found
+ * without reading — which is the entire reason banking apps all converge on one.
+ *
+ * There is still no second filled variant: a screen that needs two equally loud buttons has not
+ * decided what it wants the user to do.
  *
  * Height is pinned to the 44pt minimum and the label is allowed to wrap to two lines rather than
  * truncate — Korean action labels are long and "분석 결과로 돌아가…" tells the user nothing.
@@ -35,8 +39,11 @@ export function Button({
   const off = Boolean(disabled || busy);
 
   const skin: Record<Kind, { bg: string; border: string; fg: 'ink' | 'onDark' | 'muted' | 'clay' }> = {
-    primary: { bg: color.ink, border: color.ink, fg: 'onDark' },
-    secondary: { bg: color.surface, border: color.hairlineStrong, fg: 'ink' },
+    primary: { bg: color.brand, border: color.brand, fg: 'onDark' },
+    /* Filled rather than outlined: a white button with a hairline vanishes against a white card,
+       which is where most secondary actions in this app sit. The sunken fill is the same step
+       the canvas uses to bound a card, applied one level in. */
+    secondary: { bg: color.sunken, border: color.sunken, fg: 'ink' },
     ghost: { bg: 'transparent', border: 'transparent', fg: 'muted' },
     danger: { bg: color.claySoft, border: color.clayEdge, fg: 'clay' },
   };
@@ -79,15 +86,20 @@ export function Button({
   );
 }
 
-/** A text-only action inside prose — "정리하러 가기", "60건 더 보기". */
+/**
+ * A text-only action inside prose — "정리하러 가기", "60건 더 보기".
+ *
+ * Brand blue and no underline by default: the hue is what marks it tappable, and an underline
+ * under Korean text collides with the descenders of ㅇ and ㅎ at caption size.
+ */
 export function LinkButton({
   label,
   onPress,
-  tone = 'pine',
+  tone = 'brand',
 }: {
   label: string;
   onPress: () => void;
-  tone?: 'pine' | 'clay' | 'muted';
+  tone?: 'brand' | 'pine' | 'clay' | 'muted';
 }) {
   return (
     <Pressable
@@ -96,7 +108,7 @@ export function LinkButton({
       hitSlop={10}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, minHeight: 28, justifyContent: 'center' })}
     >
-      <Txt variant="bodyStrong" tone={tone} style={{ textDecorationLine: 'underline' }}>
+      <Txt variant="bodyStrong" tone={tone}>
         {label}
       </Txt>
     </Pressable>

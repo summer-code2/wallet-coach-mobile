@@ -90,7 +90,7 @@ export default function HomeRoute() {
                   hitSlop={10}
                   style={{ minHeight: 28, justifyContent: 'center' }}
                 >
-                  <Txt variant="label" tone="pine">
+                  <Txt variant="label" tone="brand">
                     전체 보기 ›
                   </Txt>
                 </Pressable>
@@ -238,13 +238,13 @@ function EmptyHome() {
           아직 올린 내역이 없어요
         </Txt>
         <Txt variant="read" tone="muted" center style={{ maxWidth: 280 }}>
-          카드사 앱에서 이용내역을 캡처해 두셨다면, 고르기만 하면 됩니다.
+          카드사 앱에서 이용내역 파일을 받아 고르기만 하면 됩니다.
         </Txt>
       </View>
 
       <ListGroup label="무엇을 할 수 있나요">
         <Row icon="chart" title="어디에 얼마를 썼는지" detail="카테고리·요일·시간대까지 계산합니다" />
-        <Row icon="chat" title="줄일 곳 한 가지" detail="코치 네 명이 횟수와 금액까지 정해 제안합니다" />
+        <Row icon="chat" title="줄일 곳 한 가지" detail="코치 네 명이 토론해서 횟수와 금액까지 정합니다" />
         <Row icon="lock" title="내역은 이 폰에" detail="거래내역은 기기 밖으로 나가지 않습니다" />
       </ListGroup>
 

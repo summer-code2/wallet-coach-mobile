@@ -257,7 +257,7 @@ export default function CleanupRoute() {
               <SwitchRow
                 tone="quiet"
                 title={'모르는 가맹점 ' + unlabelled.length + '곳의 이름을 AI에 보내 자동 분류'}
-                detail="보내는 것은 가맹점 이름뿐입니다. 금액·날짜·횟수는 보내지 않습니다. 체크하지 않으면 위에 적은 설명만 해석합니다."
+                detail="가맹점 이름만 보냅니다. 금액·날짜·횟수는 보내지 않아요."
                 value={nameConsent}
                 onChange={setNameConsent}
               />

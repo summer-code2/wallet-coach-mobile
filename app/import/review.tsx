@@ -91,7 +91,7 @@ export default function ReviewRoute() {
             tone="amber"
             glyph="⚠️"
             title="데모용 예시 데이터입니다"
-            detail="이번 빌드는 이미지 글자 인식이 아직 연결되지 않았습니다. 고르신 사진은 열어보지 않았고, 아래 내역은 화면 흐름을 확인하기 위한 예시입니다. 실제 인식이 연결되면 이 안내는 사라집니다."
+            detail="사진은 열어보지 않았습니다. 아래 내역은 화면 흐름용 예시이고, 실제 숫자가 아닙니다."
           />
         ) : null}
 
@@ -113,7 +113,7 @@ export default function ReviewRoute() {
             ))}
           </View>
         ) : (
-          <Notice tone="pine" glyph="✓" title="모든 거래를 또렷하게 읽었어요" detail="그래도 아래에서 직접 확인하실 수 있어요." />
+          <Notice tone="pine" glyph="✓" title="모든 거래를 또렷하게 읽었어요" detail="아래에서 직접 확인하실 수 있어요." />
         )}
 
         {/* 3 — everything else, folded away. */}
@@ -280,7 +280,7 @@ function TransactionRow({
 
       <View style={{ flexDirection: 'row', gap: space.base, alignItems: 'center' }}>
         <Pressable accessibilityRole="button" onPress={onEdit} hitSlop={8} style={{ minHeight: 30, justifyContent: 'center' }}>
-          <Txt variant="label" tone="pine">
+          <Txt variant="label" tone="brand">
             수정
           </Txt>
         </Pressable>

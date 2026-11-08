@@ -1,34 +1,45 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Button, LinkButton } from '@/ui/Button';
 import { Chip, ChipRow } from '@/ui/Chip';
+import { Disclosure } from '@/ui/Disclosure';
 import { Field } from '@/ui/Field';
 import { Tag } from '@/ui/Figure';
 import { Notice } from '@/ui/Notice';
-import { Panel } from '@/ui/Panel';
 import { KeyboardScreen, Screen, type ScrollHandle } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
 import { TopBar } from '@/ui/TopBar';
-import { AgentAvatar, AgentName } from '@/ui/AgentMark';
+import { AgentAvatar } from '@/ui/AgentMark';
+import { DebateStage, SpeakingDots } from '@/ui/DebateStage';
 import { PlanCard, ReviewChecks } from '@/ui/PlanCard';
 import { ProgressSheet } from '@/ui/ProgressSheet';
 import { samePlan } from '@/domain/plan';
+import { collaborationTrail } from '@/domain/agents/router';
 import type { Entry, Role } from '@/domain/agents/types';
 import { useSession } from '@/state/session';
-import { color, radius, space } from '@/theme/tokens';
+import { color, GUTTER, radius, space } from '@/theme/tokens';
 
 /**
  * 상담 — the screen this rebuild is organised around.
  *
- * It is a conversation, so it is laid out as one: a single thread, the user's own words on the
- * right, the coaches' on the left. The web version put the shared state in a rail beside the
- * transcript; here the thread gets the whole width and the mechanics live behind 진행 자세히,
- * because the user is talking to people about their own money and does not need to be taught the
- * word "blackboard" to do it.
+ * It was a chat transcript. A chat transcript is the wrong shape for this, because what is
+ * happening is not a conversation with one assistant: four specialists are arguing about the
+ * user's money, one of them can veto another, and the user is a participant with standing — the
+ * category they refuse to give up is binding on the strategist. None of that survived being
+ * rendered as left-and-right bubbles.
  *
- * What is *not* hidden: a rejection, a system correction, and the fact that a turn came from
- * rules rather than from the model. Those change what the advice is worth, so they stay inline.
+ * So the debate is the screen now. `DebateStage` sits pinned above the thread with the user in
+ * one of its five seats, and each turn below it says who it answers before it says anything
+ * else. The relationship is read from `collaborationTrail`, which derives it from role order in
+ * the blackboard — so a turn cannot claim to answer a rejection that never happened.
+ *
+ * Detail is one tap down, not deleted. The reviewer's figures, the transcript mechanics and the
+ * termination ceilings are all still reachable; what changed is that a user who just wants to be
+ * coached is no longer reading them to find the question they were asked.
+ *
+ * What is never hidden: a rejection, a system correction, and the fact that a turn came from
+ * rules rather than from a model. Those change what the advice is worth.
  */
 export default function ConsultRoute() {
   const { consult, summary } = useSession();
@@ -50,8 +61,25 @@ export default function ConsultRoute() {
     consult.start();
   }, [consult.start]);
 
+  /* Who answered whom, derived once per turn rather than re-walked inside every card. */
+  const answers = useMemo(() => {
+    const map = new Map<number, { speaker: Role; becauseRejected: boolean }>();
+    collaborationTrail(consult.entries).forEach((step) => {
+      if (step.respondsTo === null) return;
+      const target = consult.entries[step.respondsTo];
+      if (!target || target.speaker === 'user') return;
+      map.set(step.index, { speaker: target.speaker, becauseRejected: step.becauseRejected });
+    });
+    return map;
+  }, [consult.entries]);
+
   const lastAgent = [...consult.entries].reverse().find((entry) => entry.speaker !== 'user');
   const question = consult.waitingFor === 'user' ? lastAgent?.question : undefined;
+  /* A failed turn also parks on waitingFor 'user'. Retry is the move there, and it lives on
+     the error notice — offering a 내 차례 card beside it invites an answer to a question
+     that was never asked. */
+  const myTurn = consult.waitingFor === 'user' && !consult.busy && !consult.error;
+  const finished = consult.waitingFor === 'done' && !consult.busy;
 
   const send = (message: string) => {
     setDraft('');
@@ -62,119 +90,85 @@ export default function ConsultRoute() {
     <KeyboardScreen>
       <TopBar
         title="코치와 상담"
-        step={1}
         onBack={() => router.back()}
-        meta={summary?.period ? summary.period.from + ' ~ ' + summary.period.to + ' 내역 기준' : undefined}
-        right={<LinkButton label="진행 자세히" tone="muted" onPress={() => setProgressOpen(true)} />}
+        meta={summary?.period ? summary.period.from + ' ~ ' + summary.period.to : undefined}
+        right={<LinkButton label="자세히" onPress={() => setProgressOpen(true)} />}
       />
+
+      {/* Pinned, not scrolled. The whole point is that the state of the debate is visible while
+          you read the turn that produced it. */}
+      <View style={{ paddingHorizontal: GUTTER, paddingBottom: space.md }}>
+        <DebateStage
+          entries={consult.entries}
+          active={consult.busy ? consult.nextRole : null}
+          waitingFor={consult.waitingFor}
+          busy={consult.busy}
+          failed={Boolean(consult.error)}
+        />
+      </View>
 
       <Screen
         onScrollRef={(node) => {
           scroller.current = node;
         }}
-        action={
-          consult.waitingFor === 'done' && !consult.busy ? (
-            <Button label="진단 리포트 보기" full onPress={() => router.push('/report')} />
-          ) : undefined
-        }
+        action={finished ? <Button label="진단 리포트 보기" full onPress={() => router.push('/report')} /> : undefined}
       >
-        {consult.entries.length === 0 && consult.busy ? (
-          <Opening />
-        ) : (
-          consult.entries.map((entry, index) =>
-            entry.speaker === 'user' ? (
-              <UserTurn key={index} message={entry.message} />
-            ) : (
-              <AgentTurn
-                key={index}
-                entry={entry}
-                role={entry.speaker as Role}
-                /* The coach is pinned to the plan the reviewer approved, so its card would be a
-                   byte-for-byte repeat of the one two turns above. Say so in a line instead; the
-                   full card belongs in the report, once. */
-                repeatsPlan={(() => {
-                  const earlier = consult.entries
-                    .slice(0, index)
-                    .reverse()
-                    .find((item) => item.plan)?.plan;
-                  return Boolean(entry.plan && earlier && samePlan(entry.plan, earlier));
-                })()}
-              />
-            ),
-          )
+        {consult.entries.map((entry, index) =>
+          entry.speaker === 'user' ? (
+            <UserTurn key={index} message={entry.message} />
+          ) : (
+            <AgentTurn
+              key={index}
+              entry={entry}
+              role={entry.speaker as Role}
+              answering={answers.get(index)}
+              /* The coach is pinned to the plan the reviewer approved, so its card would be a
+                 byte-for-byte repeat of the one two turns above. Say so in a line instead; the
+                 full card belongs in the report, once. */
+              repeatsPlan={(() => {
+                const earlier = consult.entries
+                  .slice(0, index)
+                  .reverse()
+                  .find((item) => item.plan)?.plan;
+                return Boolean(entry.plan && earlier && samePlan(entry.plan, earlier));
+              })()}
+            />
+          ),
         )}
 
-        {consult.busy && consult.entries.length > 0 ? <Thinking role={consult.nextRole} /> : null}
+        {consult.busy ? <Thinking role={consult.nextRole} /> : null}
 
         {consult.error ? (
           <Notice
             tone="alert"
-            title="상담을 이어가지 못했어요"
+            title="토론을 이어가지 못했어요"
             detail={consult.error}
             action={<Button label="다시 시도" kind="secondary" onPress={consult.retry} />}
           />
         ) : null}
 
-        {question && !consult.busy ? (
-          <Panel>
-            <Txt variant="read" style={{ fontWeight: '600' }}>
-              {question.text}
-            </Txt>
-
-            {question.options?.length ? (
-              <View style={{ marginTop: space.md }}>
-                <ChipRow>
-                  {question.options.map((option) => (
-                    <Chip key={option} label={option} onPress={() => send(option)} />
-                  ))}
-                </ChipRow>
-              </View>
-            ) : null}
-
-            {/* Typing is always an option and is labelled as one. The chips are a shortcut for
-                the common answers, never the whole set. */}
-            <View style={{ marginTop: space.base }}>
-              <Field
-                label={question.options?.length ? '보기에 없으면 직접 적어주세요' : '편하게 적어주세요'}
-                value={draft}
-                onChangeText={setDraft}
-                onSubmit={() => send(draft)}
-                placeholder="예: 출근길에 마셔요"
-                maxLength={400}
-              />
-              <View style={{ marginTop: space.sm, alignSelf: 'flex-start' }}>
-                <Button label="보내기" disabled={!draft.trim()} onPress={() => send(draft)} />
-              </View>
-            </View>
-          </Panel>
+        {myTurn ? (
+          <MyTurn
+            question={question}
+            draft={draft}
+            onDraft={setDraft}
+            onSend={send}
+            /* After the report the user is not answering a question — they are reopening the
+               debate, which restarts at 전략가. Different act, different label. */
+            reopen={false}
+          />
         ) : null}
 
-        {consult.waitingFor === 'done' && !consult.busy ? (
-          <Panel>
+        {finished ? (
+          <View style={{ gap: space.md }}>
             {/* The rule-based path already prints its reason under the turn that used it;
                 repeating it verbatim here read as two different problems rather than one. */}
             {consult.stopReason && consult.stopReason !== lastAgent?.fallbackReason ? (
-              <View style={{ marginBottom: space.md }}>
-                <Notice tone="alert" title="짚어둘 점" detail={consult.stopReason} />
-              </View>
-            ) : (
-              <Txt variant="body" tone="muted" style={{ marginBottom: space.md }}>
-                상담이 끝났어요. 진단 리포트에 결론과 계산 근거를 정리해 두었습니다.
-              </Txt>
-            )}
+              <Notice tone="alert" title="짚어둘 점" detail={consult.stopReason} />
+            ) : null}
 
-            <Field
-              label="다른 제안을 받고 싶으면 알려주세요"
-              value={draft}
-              onChangeText={setDraft}
-              onSubmit={() => send(draft)}
-              placeholder="예: 편의점은 어떻게 줄일까요?"
-              maxLength={400}
-            />
-            <View style={{ marginTop: space.sm, alignSelf: 'flex-start' }}>
-              <Button label="다시 상담" kind="secondary" disabled={!draft.trim()} onPress={() => send(draft)} />
-            </View>
-          </Panel>
+            <MyTurn question={undefined} draft={draft} onDraft={setDraft} onSend={send} reopen />
+          </View>
         ) : null}
 
         <ProgressSheet
@@ -189,17 +183,85 @@ export default function ConsultRoute() {
   );
 }
 
-/** Before the first turn arrives. Says what is about to happen rather than spinning silently. */
-function Opening() {
+/**
+ * The user's seat, as a turn rather than as a form at the bottom of the page.
+ *
+ * It carries the same avatar-and-name header every agent turn carries, in the brand colour, so
+ * the thread reads as five participants instead of four plus an input box. When it is the user's
+ * move the card is the loudest thing below the stage — which is the one moment the screen should
+ * be asking for something rather than showing something.
+ */
+function MyTurn({
+  question,
+  draft,
+  onDraft,
+  onSend,
+  reopen,
+}: {
+  question?: { text: string; options?: string[] };
+  draft: string;
+  onDraft: (value: string) => void;
+  onSend: (message: string) => void;
+  reopen: boolean;
+}) {
   return (
-    <Panel tone="quiet">
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <ActivityIndicator color={color.pine} />
-        <Txt variant="body" tone="muted" accessibilityLiveRegion="polite" style={{ flex: 1 }}>
-          내역을 보고 첫 질문을 준비하고 있어요. 금액 계산은 이미 끝났고, 지금은 무엇부터 줄일지 찾는 중입니다.
+    <View
+      style={{
+        backgroundColor: color.surface,
+        borderRadius: radius.lg,
+        borderWidth: 1.5,
+        borderColor: color.brandEdge,
+        padding: space.lg,
+        gap: space.md,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: radius.pill,
+            backgroundColor: color.brandSoft,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Txt variant="label" tone="brand">
+            나
+          </Txt>
+        </View>
+        <Txt variant="label" tone="brand">
+          내 차례
         </Txt>
       </View>
-    </Panel>
+
+      {question ? <Txt variant="read" style={{ fontWeight: '600' }}>{question.text}</Txt> : null}
+
+      {question?.options?.length ? (
+        <ChipRow>
+          {question.options.map((option) => (
+            <Chip key={option} label={option} onPress={() => onSend(option)} />
+          ))}
+        </ChipRow>
+      ) : null}
+
+      <Field
+        label={reopen ? '다른 제안을 받고 싶으면' : question?.options?.length ? '보기에 없다면' : undefined}
+        value={draft}
+        onChangeText={onDraft}
+        onSubmit={() => onSend(draft)}
+        placeholder={reopen ? '예: 편의점은 어떻게 줄일까요?' : '예: 출근길에 마셔요'}
+        maxLength={400}
+      />
+
+      <Button
+        label={reopen ? '다시 토론하기' : '보내기'}
+        kind={reopen ? 'secondary' : 'primary'}
+        full
+        disabled={!draft.trim()}
+        onPress={() => onSend(draft)}
+      />
+    </View>
   );
 }
 
@@ -209,7 +271,7 @@ function UserTurn({ message }: { message: string }) {
       <View
         style={{
           maxWidth: '86%',
-          backgroundColor: color.ink,
+          backgroundColor: color.brand,
           borderRadius: radius.lg,
           borderBottomRightRadius: radius.sm,
           paddingHorizontal: space.base,
@@ -224,14 +286,35 @@ function UserTurn({ message }: { message: string }) {
   );
 }
 
-function AgentTurn({ entry, role, repeatsPlan }: { entry: Entry; role: Role; repeatsPlan: boolean }) {
+function AgentTurn({
+  entry,
+  role,
+  answering,
+  repeatsPlan,
+}: {
+  entry: Entry;
+  role: Role;
+  answering?: { speaker: Role; becauseRejected: boolean };
+  repeatsPlan: boolean;
+}) {
   const skin = color.role[role];
 
   return (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-        <AgentAvatar role={role} size={28} />
-        <AgentName role={role} />
+        <AgentAvatar role={role} size={26} />
+        <Txt variant="label" style={{ color: skin.fg }}>
+          {role}
+        </Txt>
+
+        {/* Who this turn is answering. The line that makes the thread a debate rather than four
+            monologues — and it is derived from the blackboard, not written by a model. */}
+        {answering ? (
+          <Txt variant="micro" tone="faint">
+            {answering.becauseRejected ? `↩ ${answering.speaker} 반려에 답함` : `← ${answering.speaker}`}
+          </Txt>
+        ) : null}
+
         {entry.review ? (
           entry.review.approved ? (
             <Tag text="승인" tone="pine" glyph="✓" />
@@ -239,16 +322,14 @@ function AgentTurn({ entry, role, repeatsPlan }: { entry: Entry; role: Role; rep
             <Tag text="반려" tone="clay" glyph="↩" />
           )
         ) : null}
-        {entry.fallbackReason ? <Tag text="규칙 기반 · AI 미사용" tone="clay" /> : null}
+        {entry.fallbackReason ? <Tag text="규칙 기반" tone="clay" /> : null}
       </View>
-
-      {/* A re-proposal says which objection it answers before it says anything else, so the second
-          plan reads as a reply rather than as a fresh idea that happens to differ. */}
-      {entry.revision ? <RevisionNote revision={entry.revision} /> : null}
 
       <View
         style={{
-          backgroundColor: skin.bg,
+          backgroundColor: color.surface,
+          borderLeftWidth: 3,
+          borderLeftColor: skin.fg,
           borderRadius: radius.lg,
           borderTopLeftRadius: radius.sm,
           paddingHorizontal: space.base,
@@ -258,35 +339,30 @@ function AgentTurn({ entry, role, repeatsPlan }: { entry: Entry; role: Role; rep
         <Txt variant="read">{entry.message}</Txt>
       </View>
 
-      {/* The observation handed to the next coach, shown as the handoff it is. */}
+      {/* What a rejection actually changed. Computed by comparing the two proposals, so it cannot
+          claim a revision that did not happen — and when the strategist only reworded itself, the
+          empty case says exactly that instead of staying quiet. */}
+      {entry.revision ? <RevisionNote revision={entry.revision} /> : null}
+
+      {/* The observation handed to the next coach, as the handoff it is. One line. */}
       {entry.finding ? (
-        <View
-          style={{
-            borderLeftWidth: 3,
-            borderLeftColor: color.hairlineStrong,
-            paddingLeft: space.md,
-            gap: 1,
-          }}
-        >
-          <Txt variant="micro" tone="faint">
-            다음 코치에게 넘긴 관찰
-          </Txt>
-          <Txt variant="caption" tone="muted">
-            {entry.finding.observation}
-          </Txt>
-        </View>
+        <Txt variant="caption" tone="muted" style={{ paddingLeft: space.md }}>
+          다음 코치에게 · {entry.finding.observation}
+        </Txt>
       ) : null}
 
-      {/* What the reviewer compared, with the figures. Its sentence alone said nothing. */}
+      {/* The reviewer's figures are the evidence for its verdict, and they are also four lines of
+          numbers in the middle of a conversation. The verdict stays in the header above; the
+          working goes one tap down, with its count in the summary so the tap is informed. */}
       {entry.review?.checks.length ? (
-        <Panel tone="quiet">
+        <Disclosure summary="검토 근거" count={entry.review.checks.length}>
           <ReviewChecks checks={entry.review.checks} />
-        </Panel>
+        </Disclosure>
       ) : null}
 
-      {/* A doubt the rules could not have found, labelled as the reviewer's opinion rather than as
-          a finding — including when the verdict was 승인, so a qualified approval does not read
-          as an unqualified one. */}
+      {/* A doubt no rule could have found, labelled as the reviewer's opinion rather than as a
+          finding — including when the verdict was 승인, so a qualified approval does not read as
+          an unqualified one. */}
       {entry.review?.concern && entry.review.approved ? (
         <Notice tone="alert" title="승인하지만 걱정되는 점" detail={entry.review.concern} />
       ) : null}
@@ -309,28 +385,19 @@ function AgentTurn({ entry, role, repeatsPlan }: { entry: Entry; role: Role; rep
   );
 }
 
-/**
- * What a rejection actually changed.
- *
- * The diff is computed in code from the two proposals, so this cannot claim a revision that did
- * not happen — and when the strategist only reworded itself, the empty case says exactly that
- * instead of staying quiet.
- */
 function RevisionNote({ revision }: { revision: NonNullable<Entry['revision']> }) {
   return (
     <View
       style={{
         backgroundColor: color.sunken,
         borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: color.hairline,
         paddingHorizontal: space.base,
         paddingVertical: space.md,
         gap: space.sm,
       }}
     >
-      <Txt variant="caption" tone="muted">
-        <Txt variant="bodyStrong">반려를 받고 다시 제안</Txt> · {revision.ground}
+      <Txt variant="label" tone="muted">
+        반려 사유 · {revision.ground}
       </Txt>
 
       {revision.changes.length ? (
@@ -359,13 +426,22 @@ function RevisionNote({ revision }: { revision: NonNullable<Entry['revision']> }
   );
 }
 
+/** The wait, in the speaker's colour. The stage above already names who and why. */
 function Thinking({ role }: { role: Role | null }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      {role ? <AgentAvatar role={role} size={28} /> : null}
-      <Txt variant="body" tone="muted" accessibilityLiveRegion="polite">
-        {role ? role + '가 생각하고 있어요…' : '상담을 준비하고 있어요…'}
-      </Txt>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm }}>
+      {role ? <AgentAvatar role={role} size={26} /> : null}
+      <View
+        style={{
+          backgroundColor: color.surface,
+          borderRadius: radius.lg,
+          borderTopLeftRadius: radius.sm,
+          paddingHorizontal: space.base,
+          paddingVertical: space.md,
+        }}
+      >
+        <SpeakingDots role={role} />
+      </View>
     </View>
   );
 }

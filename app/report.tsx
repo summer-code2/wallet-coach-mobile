@@ -198,7 +198,7 @@ export default function ReportRoute() {
           <Panel
             title="주요 소비 습관"
             trailing={focus ? <Tag text={focus.category} tone="pine" /> : undefined}
-            footnote="업로드한 거래에서 직접 센 값입니다. 명세서에 이용 시각이 없으면 시간대 항목은 나오지 않습니다."
+            footnote="올린 거래에서 직접 센 값입니다."
           >
             <View style={{ gap: space.sm }}>
               {habits.map((line) => (

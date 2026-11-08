@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, LinkButton } from '@/ui/Button';
+import { Disclosure } from '@/ui/Disclosure';
 import { Icon } from '@/ui/Icon';
 import { ListGroup, Row } from '@/ui/List';
 import { Notice } from '@/ui/Notice';
@@ -99,50 +100,59 @@ export default function GuideRoute() {
               {issuer?.name ?? '카드사'} 앱 → {downloadPath?.path ?? '이용내역 → 다운로드'}
             </Txt>
             <Txt variant="caption" tone="muted">
-              받은 파일을 여기서 고르면 금액·날짜·가맹점을 그대로 읽습니다. 캡처보다 정확하고, 내역이 길어도
-              한 번에 전부 들어옵니다.
+              내역이 길어도 한 번에 전부 읽습니다.
             </Txt>
           </View>
 
           {downloadPath && !downloadPath.verified ? (
             <Txt variant="caption" tone="faint">
-              메뉴 이름은 앱 버전에 따라 조금 다를 수 있어요. 이용내역 화면에서 내려받기·다운로드·엑셀 버튼을
-              찾으시면 됩니다.
+              메뉴 이름은 앱 버전마다 조금 달라요. 내려받기·다운로드·엑셀 버튼을 찾으시면 됩니다.
             </Txt>
           ) : null}
 
           <Button label="파일에서 고르기" full disabled={busy} onPress={() => void chooseFile()} />
           <Txt variant="caption" tone="faint">
-            CSV · XLSX · XLS · 15MB 이하. 열을 자동으로 못 찾으면 직접 고르실 수 있어요.
+            CSV · XLSX · XLS · 15MB 이하
           </Txt>
         </View>
 
-        {/* Route 2 — the screenshot. Still here, and still honest about what it does today. */}
+        {/*
+          Route 2 — the screenshot.
+
+          The warning is above the button now, not below it. It was below, and a user reported
+          back that long captures "aren't fully read" — they had taken the demo's example rows for
+          a partial reading of their own statement. A caveat under the control it qualifies is a
+          caveat read after the tap. The label says 데모 for the same reason: by the time anyone
+          reads a Notice they have already decided.
+        */}
         <View style={{ gap: space.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Icon name="camera" size={20} tint={color.inkMuted} />
             <Txt variant="heading">파일을 못 받으시겠다면</Txt>
           </View>
 
-          <ListGroup label="화면 캡처로 가져오기">
-            {SCREENSHOT_STEPS.map((step, index) => (
-              <Row key={step} title={`${index + 1}. ${step}`} titleLines={3} />
-            ))}
-          </ListGroup>
+          <Notice
+            tone="amber"
+            glyph="⚠️"
+            title="사진은 아직 읽지 못합니다"
+            detail="길든 짧든 글자를 인식하지 않습니다. 고른 사진은 열어보지도 않고, 화면 흐름용 예시 내역이 나옵니다. 실제 숫자는 위의 파일 경로로만 볼 수 있어요."
+          />
 
           <Button
-            label={busy ? '사진 앱 여는 중…' : '사진에서 고르기'}
+            label={busy ? '사진 앱 여는 중…' : '사진에서 고르기 (데모)'}
             kind="secondary"
             full
             busy={busy}
             onPress={() => void chooseImages()}
           />
-          <Notice
-            tone="amber"
-            glyph="⚠️"
-            title="캡처 인식은 아직 데모입니다"
-            detail="이번 빌드는 사진의 글자를 읽지 못합니다. 고르신 사진은 열어보지 않고, 화면 흐름을 보여주기 위한 예시 내역이 나옵니다. 실제 숫자로 보시려면 위의 파일 경로를 쓰세요."
-          />
+
+          <Disclosure summary="캡처 방법 보기" count={SCREENSHOT_STEPS.length}>
+            <ListGroup>
+              {SCREENSHOT_STEPS.map((step, index) => (
+                <Row key={step} title={`${index + 1}. ${step}`} titleLines={3} />
+              ))}
+            </ListGroup>
+          </Disclosure>
         </View>
 
         {issuer?.url ? (
@@ -159,7 +169,7 @@ export default function GuideRoute() {
           tone="quiet"
           glyph="🔒"
           title="고른 파일과 사진은 이 폰을 떠나지 않습니다"
-          detail="이번 빌드에서는 어느 쪽도 서버로 보내지 않습니다. 외부 인식을 쓰게 될 때는 보내기 전에 따로 여쭤봅니다."
+          detail="외부 인식을 쓰게 되면 보내기 전에 따로 여쭤봅니다."
         />
       </ScrollView>
     </>
