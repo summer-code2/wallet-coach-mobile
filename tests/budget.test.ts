@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { __test, getAiStatus } from '../server/ai/provider';
+import { __test, getAiStatus, HARD_LIMIT_USD } from '../server/ai/provider';
 
 /**
  * The spend ledger, which is the only thing standing between a $15-per-million-tokens model and
@@ -22,7 +22,7 @@ let ledger: string;
  * and the ledger lives on disk — so one static import can serve every test as long as each one
  * points `AI_BUDGET_FILE` at a fresh file first.
  */
-const freshProvider = async () => ({ getAiStatus, __test });
+const freshProvider = async () => ({ getAiStatus, __test, HARD_LIMIT_USD });
 
 const read = () => JSON.parse(readFileSync(ledger, 'utf8'));
 
@@ -83,7 +83,7 @@ describe('the ledger', () => {
 
   it('refuses a reservation that would breach the cap', async () => {
     const { __test } = await freshProvider();
-    expect(() => __test.reserve(0.3)).toThrow(/예산 한도/);
+    expect(() => __test.reserve(HARD_LIMIT_USD + 0.01)).toThrow(/예산 한도/);
   });
 
   it('charges a call that was billed but whose answer we rejected', async () => {
@@ -104,10 +104,23 @@ describe('the ledger', () => {
     expect(status.calls).toBe(0);
   });
 
+  /*
+    The approved ceiling, pinned on its own.
+
+    Separate from the behaviour tests below, which now read the constant instead of repeating
+    the figure — those should keep passing when the owner changes the ceiling, and this one
+    should fail, because changing how much of someone's money the app may spend is exactly the
+    kind of edit that should not pass silently.
+  */
+  it('spends no more than the approved ceiling', async () => {
+    const { HARD_LIMIT_USD } = await freshProvider();
+    expect(HARD_LIMIT_USD).toBe(1.0);
+  });
+
   it('stops being ready once the cap is reached', async () => {
-    const { getAiStatus, __test } = await freshProvider();
-    const reserved = __test.reserve(0.24);
-    __test.settle(reserved, 0.25);
+    const { getAiStatus, __test, HARD_LIMIT_USD } = await freshProvider();
+    const reserved = __test.reserve(HARD_LIMIT_USD - 0.01);
+    __test.settle(reserved, HARD_LIMIT_USD);
     expect(getAiStatus().ready).toBe(false);
   });
 
@@ -117,9 +130,11 @@ describe('the ledger', () => {
     expect(lowered.getAiStatus().spendLimitUsd).toBe(0.05);
     expect(() => lowered.__test.reserve(0.06)).toThrow(/예산 한도/);
 
+    /* An env var may only ever lower the ceiling. This is the guard that makes the constant
+       above the single source of truth for what was approved. */
     process.env.AI_SPEND_LIMIT_USD = '99';
     const raised = await freshProvider();
-    expect(raised.getAiStatus().spendLimitUsd).toBe(0.25);
+    expect(raised.getAiStatus().spendLimitUsd).toBe(raised.HARD_LIMIT_USD);
   });
 
   it('migrates the v1 ledger instead of losing what was already spent', async () => {

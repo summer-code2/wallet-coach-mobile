@@ -10,16 +10,27 @@ import type { AiMeta } from '../../src/domain/agents/types';
 /**
  * The ceiling approved for *this* project, in code so an edited .env cannot raise it.
  *
- * $0.25 rather than the original's $1 because the two projects bill the same OpenAI account from
- * two separate ledgers. Neither file knows about the other, so the only safe place to be
- * conservative is here.
+ * $1.00, raised from $0.25 by the account owner on 2026-11-08 after $0.25 stopped being enough
+ * to do the thing the app is for. Reading one long screenshot costs about $0.086 — eight
+ * slices — and once the consultation and this session's verification had taken their share
+ * there was $0.085 left, so an import was refused by a tenth of a cent. A ceiling that blocks
+ * a single ordinary use of the feature is not protecting anyone.
  *
- * Moving to gpt-5.4 made this ceiling bite. At $15 per 1M output tokens, reserving the worst case
- * for one 1,800-token call is $0.027 — seven of those is the whole budget, so a single
- * consultation could exhaust it on reservations it never actually spends. That is why
- * reservations are now **settled against real usage** (see `settle`) instead of standing forever.
+ * It is still deliberately far below the account balance, because the thing this guards against
+ * is not deliberate spending: it is a loop. A bug in this project once fired 205 requests in ten
+ * seconds, and the only reason that was free is that the server was unreachable at the time.
+ * This number is what stands between the next such bug and the whole balance. Raising it is the
+ * owner's decision and theirs alone — hence the constant rather than an env var, which is why
+ * `spendLimit()` lets the environment lower this and never raise it.
+ *
+ * Note also that two projects bill the same OpenAI account from two separate ledgers, and
+ * neither file knows about the other: /root/wallet-coach keeps its own.
+ *
+ * At gpt-5.4's $15 per 1M output tokens, reserving the worst case for one 1,800-token call is
+ * $0.027, so reservations are **settled against real usage** (see `settle`) rather than standing
+ * forever — otherwise a single consultation would hold most of this ceiling without spending it.
  */
-const HARD_LIMIT_USD = 0.25;
+export const HARD_LIMIT_USD = 1.0;
 
 /**
  * Where the running total is kept.
