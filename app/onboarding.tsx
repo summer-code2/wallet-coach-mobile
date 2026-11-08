@@ -61,7 +61,9 @@ export default function OnboardingRoute() {
      it in memory — but a relaunch a second later must also find the answer on disk. */
   const start = async () => {
     await complete();
-    router.replace('/');
+    /* Not home: the one number a statement cannot contain is asked once, here, before the first
+       import. It is skippable on its own screen. */
+    router.replace('/income');
   };
 
   const next = () => {

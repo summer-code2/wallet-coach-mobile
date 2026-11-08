@@ -35,7 +35,7 @@ const VERDICT_LABEL: Record<string, string> = {
 };
 
 export default function PrivacyRoute() {
-  const { parsed, inPeriod, consent, ai, restart, memory, reloadMemory } = useSession();
+  const { parsed, inPeriod, consent, ai, restart, memory, reloadMemory, profile } = useSession();
   const [taught, setTaught] = useState<number | null>(null);
 
   const refresh = useCallback(() => {
@@ -117,6 +117,11 @@ export default function PrivacyRoute() {
                   : '확인 중…'
               }
               note="지키겠다고 한 소비, 거절한 방법, 지난 계획과 결과입니다. 직접 입력하신 문장은 저장하지 않습니다."
+            />
+            <Line
+              label="월 실수령액"
+              value={profile.monthlyIncome ? won(profile.monthlyIncome) : '입력 안 함'}
+              note="비율 계산에만 씁니다. 「내 정보」에서 지우면 이 폰에서도 지워집니다."
             />
             <Line
               label="외부 AI 전송 동의"

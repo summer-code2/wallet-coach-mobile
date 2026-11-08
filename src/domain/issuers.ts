@@ -42,9 +42,9 @@ export const ISSUERS: Issuer[] = [
     name: '현대카드',
     tint: '#1A1A1A',
     url: 'https://www.hyundaicard.com',
-    // Confirmed by the user, 2026-11.
-    image: { path: '최근이용내역 → 소비분류 → 상세내역 포함 → 다운로드', verified: true },
-    file: { path: '최근이용내역 → 소비분류 → 상세내역 포함 → 다운로드', verified: true },
+    // Confirmed by the user, 2026-11. Stated as the short form they actually use.
+    image: { path: '이용내역 → 다운로드', verified: true },
+    file: { path: '이용내역 → 다운로드', verified: true },
   },
   {
     id: 'shinhan',

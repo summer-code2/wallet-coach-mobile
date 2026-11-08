@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { groupMerchants, type MerchantGroup } from '@/domain/cleanup';
 import { dailyTotals, type DayTotal } from '@/domain/daily';
 import { monthlyTotals, unitSpread, weekdayDistribution } from '@/domain/distribution';
@@ -27,6 +36,7 @@ import { buildSummary, type Summary } from '@/domain/summary';
 import { analyzeTransactions, type Analysis, type Transaction } from '@/domain/transactions';
 import type { Facts } from '@/domain/agents/types';
 import { loadDictionary } from '@/native/dictionary';
+import { loadIncome, saveIncome } from '@/native/income';
 import { PickError, pickStatements } from '@/native/files';
 import { loadMemory, toHistory, type CoachMemory } from '@/native/coach-memory';
 import { fetchAiStatus, type AiStatus } from '@/api/client';
@@ -143,6 +153,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [problems, setProblems] = useState<FileOutcome[]>([]);
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [consent, setConsent] = useState(false);
+
+  /**
+   * Take-home pay, read once at launch and written back whenever it changes.
+   *
+   * The ref is what keeps the first render from erasing a stored figure: the profile starts
+   * empty, so a naive save-on-change would write null over the salary before the read that was
+   * about to supply it had landed.
+   */
+  const incomeLoaded = useRef(false);
+  useEffect(() => {
+    let live = true;
+    void loadIncome().then((value) => {
+      if (!live) return;
+      if (value) setProfile((current) => ({ ...current, monthlyIncome: value }));
+      incomeLoaded.current = true;
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (incomeLoaded.current) void saveIncome(profile.monthlyIncome);
+  }, [profile.monthlyIncome]);
+
   const [includeOutliers, setIncludeOutliers] = useState(false);
   const [error, setError] = useState('');
   const [reading, setReading] = useState<ReadingStep[] | null>(null);
@@ -506,7 +540,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     consult.reset();
     setParsed(null);
     setProblems([]);
-    setProfile(emptyProfile());
+    /* Take-home pay survives: it describes the person, not the statement being replaced. */
+    setProfile((current) => ({ ...emptyProfile(), monthlyIncome: current.monthlyIncome }));
     setConsent(false);
     setIncludeOutliers(false);
     setError('');

@@ -22,6 +22,7 @@ export function Field({
   maxLength,
   rows = 4,
   onSubmit,
+  autoFocus,
 }: {
   label?: string;
   hint?: string;
@@ -35,6 +36,8 @@ export function Field({
   maxLength?: number;
   rows?: number;
   onSubmit?: () => void;
+  /** Opens the keyboard on arrival. Only for a screen whose whole purpose is this one field. */
+  autoFocus?: boolean;
 }) {
   return (
     <View style={{ gap: space.sm }}>
@@ -68,6 +71,7 @@ export function Field({
           maxLength={maxLength}
           accessibilityLabel={label}
           onSubmitEditing={onSubmit}
+          autoFocus={autoFocus}
           returnKeyType={onSubmit ? 'send' : 'default'}
           textAlignVertical={multiline ? 'top' : 'center'}
           style={[
