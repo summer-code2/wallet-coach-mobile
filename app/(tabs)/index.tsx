@@ -235,23 +235,23 @@ function EmptyHome() {
           <Icon name="camera" size={40} tint={color.pine} strokeWidth={1.5} />
         </View>
         <Txt variant="title" center>
-          아직 올린 내역이 없어요
+          내역을 올려주세요
         </Txt>
         <Txt variant="read" tone="muted" center style={{ maxWidth: 280 }}>
-          카드사 앱에서 이용내역 파일을 받아 고르기만 하면 됩니다.
+          카드사 앱 이용내역을 캡처해서 고르기만 하면 됩니다.
         </Txt>
       </View>
 
       <ListGroup label="무엇을 할 수 있나요">
-        <Row icon="chart" title="어디에 얼마를 썼는지" detail="카테고리·요일·시간대까지 계산합니다" />
+        <Row icon="chart" title="어디에 얼마를 썼는지" detail="가맹점·시간까지 건별로 보여드려요" />
         <Row icon="chat" title="줄일 곳 한 가지" detail="코치 네 명이 토론해서 횟수와 금액까지 정합니다" />
-        <Row icon="lock" title="내역은 이 폰에" detail="거래내역은 기기 밖으로 나가지 않습니다" />
+        <Row icon="lock" title="내 정보는 안전하게" detail="사진을 보낼 때마다 따로 여쭤봅니다" />
       </ListGroup>
 
       <Notice
         tone="quiet"
-        title="엑셀 파일도 그대로 쓸 수 있어요"
-        detail="CSV·XLSX를 받아두셨다면 내역 가져오기에서 파일로 고르시면 됩니다."
+        title="앱 소개를 다시 보시려면"
+        detail="「내 정보」 → 앱 소개 다시 보기에서 처음 화면 3장을 언제든 다시 볼 수 있어요."
       />
     </View>
   );

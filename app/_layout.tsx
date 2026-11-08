@@ -98,7 +98,7 @@ function Gate() {
  * of the launch this code controls, so it is kept to roughly the length of the mark's own
  * closing animation and no longer.
  */
-const SPLASH_BEAT_MS = 520;
+const SPLASH_BEAT_MS = 1_520;
 const SPLASH_FADE_MS = 260;
 
 function BrandSplash({ onDone, ready }: { onDone: () => void; ready: boolean }) {

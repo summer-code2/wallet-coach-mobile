@@ -18,16 +18,18 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
 /**
  * Step 2 — how to get the statement out of that card company's app.
  *
- * Two routes, and the downloaded file is first, in one sentence: open 이용내역, download.
+ * Two routes, and the photo is first: open 이용내역, capture, choose.
  *
- * It used to lead with the screenshot and show the menu path twice over, which read as four
- * different ways of doing one thing. It is also the route that works today — the file is parsed
- * for real, while the screenshot route still runs on a stub — and it is the only one that copes
- * with a statement too long to fit in a screen capture.
+ * The file led for as long as it was the only route that actually read anything — the photo
+ * path was a stub. Now that photos are read for real, leading with the file meant asking
+ * someone to find a desktop and a card-company login before the app would do anything, and the
+ * photo is the one you can do from the sofa. The file route is kept and folded away rather than
+ * removed: it reads a statement of any length, costs nothing per image, and transmits nothing,
+ * which still makes it the better answer for a four-hundred-row month.
  *
- * Where a menu path has not actually been confirmed, the screen says so. Showing an unverified
- * path as if it were checked is how a user ends up hunting for a menu that was renamed two years
- * ago and concluding the app is broken.
+ * Long captures are explicitly welcomed here, because the device slices them (see ocr/slice.ts).
+ * Telling people to take several short screenshots instead would be asking them to do by hand
+ * what the app already does, badly.
  */
 export default function GuideRoute() {
   const { issuer: issuerId } = useLocalSearchParams<{ issuer?: string }>();
@@ -76,74 +78,44 @@ export default function GuideRoute() {
         contentContainerStyle={{ padding: GUTTER, paddingBottom: space.section, gap: space.xl }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Route 1 — the file. One sentence, because that is all it takes. */}
+        {/* Route 1 — the photo. First, because it is the one you can do from the sofa. */}
         <View style={{ gap: space.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Icon name="file" size={20} tint={color.pine} />
-            <Txt variant="heading">이용내역 파일 받아오기</Txt>
+            <Icon name="camera" size={20} tint={color.brand} />
+            <Txt variant="heading">사진으로 가져오기</Txt>
           </View>
 
           <View
             style={{
-              backgroundColor: color.pineSoft,
+              backgroundColor: color.brandSoft,
               borderRadius: radius.md,
               borderWidth: 1,
-              borderColor: color.pineEdge,
+              borderColor: color.brandEdge,
               padding: space.base,
               gap: space.xs,
             }}
           >
-            <Txt variant="micro" tone="pine">
-              {downloadPath?.verified ? '확인된 경로' : '이렇게 하시면 됩니다'}
+            <Txt variant="micro" tone="brand">
+              {issuer?.name ?? '카드사'} 앱에서
             </Txt>
-            <Txt variant="bodyStrong">
-              {issuer?.name ?? '카드사'} 앱 → {downloadPath?.path ?? '이용내역 → 다운로드'}
-            </Txt>
+            {/* The *screen* to capture, not the download menu. `downloadPath` is the path to a
+                file — telling someone to photograph 이용내역 → 다운로드 sends them to a save
+                dialog and asks them to take a picture of it. */}
+            <Txt variant="bodyStrong">{issuer?.image?.path ?? '이용내역'} 화면을 캡처하세요</Txt>
             <Txt variant="caption" tone="muted">
-              내역이 길어도 한 번에 전부 읽습니다.
+              길게 찍으셔도 됩니다. 잘라서 읽어요.
             </Txt>
           </View>
-
-          {downloadPath && !downloadPath.verified ? (
-            <Txt variant="caption" tone="faint">
-              메뉴 이름은 앱 버전마다 조금 달라요. 내려받기·다운로드·엑셀 버튼을 찾으시면 됩니다.
-            </Txt>
-          ) : null}
-
-          <Button label="파일에서 고르기" full disabled={busy} onPress={() => void chooseFile()} />
-          <Txt variant="caption" tone="faint">
-            CSV · XLSX · XLS · 15MB 이하
-          </Txt>
-        </View>
-
-        {/*
-          Route 2 — the screenshot.
-
-          The warning is above the button now, not below it. It was below, and a user reported
-          back that long captures "aren't fully read" — they had taken the demo's example rows for
-          a partial reading of their own statement. A caveat under the control it qualifies is a
-          caveat read after the tap. The label says 데모 for the same reason: by the time anyone
-          reads a Notice they have already decided.
-        */}
-        <View style={{ gap: space.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Icon name="camera" size={20} tint={color.inkMuted} />
-            <Txt variant="heading">파일을 못 받으시겠다면</Txt>
-          </View>
-
-          <Notice
-            tone="quiet"
-            title="사진은 AI가 읽습니다"
-            detail="고른 사진을 AI 서버로 보내 글자를 읽습니다. 보내기 전에 한 번 더 여쭤봅니다. 긴 캡처는 잘라서 보내요."
-          />
 
           <Button
             label={busy ? '사진 앱 여는 중…' : '사진에서 고르기'}
-            kind="secondary"
             full
             busy={busy}
             onPress={() => void chooseImages()}
           />
+          <Txt variant="caption" tone="faint">
+            사진은 AI가 읽습니다. 보내기 전에 한 번 더 여쭤봐요.
+          </Txt>
 
           <Disclosure summary="캡처 방법 보기" count={SCREENSHOT_STEPS.length}>
             <ListGroup>
@@ -153,6 +125,20 @@ export default function GuideRoute() {
             </ListGroup>
           </Disclosure>
         </View>
+
+        {/* Route 2 — the file, for a month too long to photograph. */}
+        <Disclosure summary="엑셀·CSV 파일로 가져오기">
+          <View style={{ gap: space.md }}>
+            <Txt variant="caption" tone="muted">
+              {issuer?.name ?? '카드사'} 앱 → {downloadPath?.path ?? '이용내역 → 다운로드'}로 받은 파일을 고르면
+              전송 없이 이 폰에서 바로 읽습니다. 내역이 아주 길 때 좋아요.
+            </Txt>
+            <Button label="파일에서 고르기" kind="secondary" full disabled={busy} onPress={() => void chooseFile()} />
+            <Txt variant="caption" tone="faint">
+              CSV · XLSX · XLS · 15MB 이하
+            </Txt>
+          </View>
+        </Disclosure>
 
         {issuer?.url ? (
           <LinkButton

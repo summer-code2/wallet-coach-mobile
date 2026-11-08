@@ -87,23 +87,56 @@ export async function extractCloud(
 
   const rows: ExtractedRow[] = [];
   const failures: string[] = [];
+  let done = 0;
 
-  for (const [index, slice] of slices.entries()) {
-    onProgress?.({ phase: 'reading', done: index, total: slices.length });
-    try {
-      const answer = await postVisionSlice(slice);
-      for (const row of answer.rows) {
-        const promoted = promote(row, slice.sourceImage);
+  /*
+    Slices go out together, a few at a time.
+
+    One after another, a long capture is eight round trips of four or five seconds each — most
+    of a minute watching a spinner, and almost all of it spent waiting rather than working. The
+    slices are independent: each is its own image and its own call, and nothing in one depends
+    on another, so the only reason they were sequential is that a loop is the easy thing to
+    write.
+
+    Bounded rather than all at once. Eight simultaneous uploads from a phone share one radio and
+    arrive slower than four; a window also means a budget refusal stops the run within a batch
+    instead of after every slice has been charged.
+  */
+  const WINDOW = 4;
+
+  for (let start = 0; start < slices.length; start += WINDOW) {
+    const batch = slices.slice(start, start + WINDOW);
+
+    const settled = await Promise.all(
+      batch.map(async (slice) => {
+        try {
+          const answer = await postVisionSlice(slice);
+          return { ok: true as const, slice, rows: answer.rows };
+        } catch (cause) {
+          return { ok: false as const, message: cause instanceof Error ? cause.message : '알 수 없는 오류' };
+        }
+      }),
+    );
+
+    /* Applied in batch order, not completion order: the rows have to stay in the order they
+       appear down the statement, because that is what `reconcile` matches overlaps against. */
+    for (const result of settled) {
+      done += 1;
+      if (!result.ok) {
+        failures.push(result.message);
+        continue;
+      }
+      for (const row of result.rows) {
+        const promoted = promote(row, result.slice.sourceImage);
         if (promoted) rows.push(promoted);
       }
-    } catch (cause) {
-      failures.push(cause instanceof Error ? cause.message : '알 수 없는 오류');
-      /* A budget refusal applies to every remaining slice too, so stopping is the honest move —
-         grinding through six more certain failures just makes the user wait for the same answer. */
-      if (cause instanceof Error && cause.message.includes('예산')) break;
     }
+    onProgress?.({ phase: 'reading', done, total: slices.length });
+
+    /* A budget refusal applies to every remaining slice too, so stopping is the honest move —
+       grinding through four more certain failures just makes the user wait for the same answer. */
+    if (failures.some((message) => message.includes('예산'))) break;
   }
-  onProgress?.({ phase: 'reading', done: slices.length, total: slices.length });
 
   if (!rows.length) {
     throw new CloudExtractError(

@@ -92,6 +92,15 @@ export function focusGroups(
   const total = groups.reduce((sum, group) => sum + group.total, 0);
   if (total <= 0) return { focus: groups, rest: [] };
 
+  /* Anything the categoriser already placed is not a question, however much money it is. The
+     focus list is the app's unanswered questions; a recognised 편의점 run belongs under 더 보기
+     with everything else the user may still want to re-label. */
+  const unknown = groups.filter((group) => group.unclassified);
+  if (unknown.length) {
+    const known = groups.filter((group) => !group.unclassified);
+    return { focus: unknown.slice(0, max), rest: [...unknown.slice(max), ...known] };
+  }
+
   const focus: MerchantGroup[] = [];
   let running = 0;
 

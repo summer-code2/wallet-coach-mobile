@@ -10,6 +10,7 @@ import { NextMonthPanel } from '@/ui/NextMonthPanel';
 import { Notice } from '@/ui/Notice';
 import { Panel } from '@/ui/Panel';
 import { PlanCard, ReviewChecks, SavingsWorking } from '@/ui/PlanCard';
+import { FirstStep, ReportHero } from '@/ui/ReportHero';
 import { Screen } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
 import { TopBar } from '@/ui/TopBar';
@@ -135,17 +136,26 @@ export default function ReportRoute() {
           </View>
         }
       >
-        {/* 1 — the conclusion and today's one action. */}
+        {/*
+          1 — the conclusion, the money, and today's one action.
+
+          Reordered so the first screenful answers the two questions people actually open a
+          report with. The headline says what changed, the hero says what it is worth and what
+          the behaviour change literally is, and the action is the one thing doable today. The
+          diagnosis paragraph moved below them: it is the reasoning, and reasoning is what you
+          read second.
+        */}
         {report ? (
-          <Panel>
+          <View style={{ gap: space.base }}>
             <Txt variant="display">{report.headline}</Txt>
-            <Txt variant="read" tone="muted" style={{ marginTop: space.md }}>
-              {report.diagnosis}
-            </Txt>
-            <View style={{ marginTop: space.base }}>
-              <Notice tone="amber" title="오늘 할 일" detail={report.firstStep} />
-            </View>
-          </Panel>
+            {plan ? <ReportHero plan={plan} pattern={planPattern} /> : null}
+            <FirstStep text={report.firstStep} />
+            <Panel>
+              <Txt variant="read" tone="muted">
+                {report.diagnosis}
+              </Txt>
+            </Panel>
+          </View>
         ) : (
           <Notice
             tone="quiet"

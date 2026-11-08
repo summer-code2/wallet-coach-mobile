@@ -11,6 +11,8 @@ import { KeyboardScreen, Screen, type ScrollHandle } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
 import { TopBar } from '@/ui/TopBar';
 import { AgentAvatar } from '@/ui/AgentMark';
+import { won } from '@/domain/format';
+import type { Transaction } from '@/domain/transactions';
 import { DebateStage, SpeakingDots } from '@/ui/DebateStage';
 import { PlanCard, ReviewChecks } from '@/ui/PlanCard';
 import { ProgressSheet } from '@/ui/ProgressSheet';
@@ -42,16 +44,31 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
  * rules rather than from a model. Those change what the advice is worth.
  */
 export default function ConsultRoute() {
-  const { consult, summary } = useSession();
+  const { consult, summary, inPeriod } = useSession();
   const [draft, setDraft] = useState('');
   const [progressOpen, setProgressOpen] = useState(false);
   const scroller = useRef<ScrollHandle | null>(null);
 
-  // Keep the newest turn in view as the coaches speak.
+  /**
+   * Follow the debate, rather than racing to the bottom of it.
+   *
+   * This used to `scrollToEnd` on every change. When the analyst opened with an observation and
+   * a question, the answer card rendered under it and the scroll jumped straight past the
+   * observation to the input — so the first thing anyone saw was 내 차례, and the turn that
+   * explained *why* they were being asked had scrolled off the top unseen. The complaint was
+   * exactly that: "코치와 상담 들어가면 바로 내차례 화면부터 보이는데 그게 아니고 순차적으로
+   * 분석가 내용이 보여야돼."
+   *
+   * So: while coaches are speaking, keep following the newest turn; the moment it becomes the
+   * user's move, stop moving. They are already looking at the thing they need to read, and the
+   * answer card is one short scroll below it.
+   */
+  const myTurnPending = consult.waitingFor === 'user' && !consult.busy;
   useEffect(() => {
+    if (myTurnPending) return;
     const timer = setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 90);
     return () => clearTimeout(timer);
-  }, [consult.entries.length, consult.busy]);
+  }, [consult.entries.length, consult.busy, myTurnPending]);
 
   // Opening this screen is what starts the consultation; a reopen must not start a second one.
   /* Depends on the function, not on the controller object: the session context rebuilds that
@@ -122,6 +139,7 @@ export default function ConsultRoute() {
               entry={entry}
               role={entry.speaker as Role}
               answering={answers.get(index)}
+              rows={inPeriod}
               /* The coach is pinned to the plan the reviewer approved, so its card would be a
                  byte-for-byte repeat of the one two turns above. Say so in a line instead; the
                  full card belongs in the report, once. */
@@ -290,11 +308,14 @@ function AgentTurn({
   entry,
   role,
   answering,
+  rows,
   repeatsPlan,
 }: {
   entry: Entry;
   role: Role;
   answering?: { speaker: Role; becauseRejected: boolean };
+  /** This month's transactions, from the phone. Never sent anywhere; see `Receipts`. */
+  rows: Transaction[];
   repeatsPlan: boolean;
 }) {
   const skin = color.role[role];
@@ -351,6 +372,8 @@ function AgentTurn({
         </Txt>
       ) : null}
 
+      {entry.finding ? <Receipts category={entry.finding.category} rows={rows} /> : null}
+
       {/* The reviewer's figures are the evidence for its verdict, and they are also four lines of
           numbers in the middle of a conversation. The verdict stays in the header above; the
           working goes one tap down, with its count in the summary so the tap is informed. */}
@@ -382,6 +405,58 @@ function AgentTurn({
         </Txt>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The actual purchases behind what the analyst just said.
+ *
+ * The coaches are never told a merchant name — they argue over category totals, which is the
+ * whole privacy design and is not changing. But "편의점을 12번 쓰셨어요" is a number about
+ * someone's life that they cannot check, and the complaint was precisely that: the observation
+ * did not connect to anything rememberable, and "건별로 결제 시간을 알려줘야 이게 뭐였는지
+ * 찾아볼 것 같아".
+ *
+ * So the app answers that itself, from the rows already on the phone. The shop names and the
+ * times are read out of local state and rendered here; nothing new is transmitted, and the
+ * model's side of the conversation is untouched. Folded away by default — it is evidence for a
+ * claim, not the claim.
+ */
+function Receipts({ category, rows }: { category: string; rows: Transaction[] }) {
+  const mine = rows
+    .filter((row) => row.category === category && row.amount > 0)
+    .sort((a, b) => (a.date === b.date ? (a.time ?? '').localeCompare(b.time ?? '') : a.date.localeCompare(b.date)));
+
+  if (mine.length < 2) return null;
+
+  const total = mine.reduce((sum, row) => sum + row.amount, 0);
+
+  return (
+    <Disclosure summary={`${category} ${mine.length}건 · ${won(total)}`} count={mine.length}>
+      <View style={{ gap: space.sm }}>
+        {mine.map((row, index) => (
+          <View
+            /* No id on a Transaction: these are value objects built from a parsed file, and two
+               identical purchases on one day are a real thing. Position is the only stable key. */
+            key={index}
+            style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm }}
+          >
+            <View style={{ flexShrink: 1, gap: 1 }}>
+              <Txt variant="callout" numberOfLines={1}>
+                {row.merchant}
+              </Txt>
+              {/* Date *and* time: the time is what makes a 4,300원 편의점 row identifiable as
+                  the coffee on the way to work rather than one of eleven identical lines. */}
+              <Num variant="micro" tone="faint">
+                {row.date.slice(5).replace('-', '.')}
+                {row.time ? ` ${row.time}` : ''}
+              </Num>
+            </View>
+            <Num variant="bodyStrong">{won(row.amount)}</Num>
+          </View>
+        ))}
+      </View>
+    </Disclosure>
   );
 }
 

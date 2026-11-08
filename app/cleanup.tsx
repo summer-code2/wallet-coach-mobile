@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Button, LinkButton } from '@/ui/Button';
+import type { Transaction } from '@/domain/transactions';
 import { Disclosure } from '@/ui/Disclosure';
 import { Field } from '@/ui/Field';
 import { Tag } from '@/ui/Figure';
@@ -62,6 +63,39 @@ const EXCLUSIONS: { value: Exclusion; label: string }[] = [
   { value: 'business', label: EXCLUSION_LABEL.business },
   { value: 'settled', label: EXCLUSION_LABEL.settled },
 ];
+
+/** The purchases inside one merchant group, with the time of each. */
+function Receipts({ group, rows }: { group: MerchantGroup; rows: Transaction[] }) {
+  const mine = rows
+    .filter((row) => group.merchants.includes(row.merchant) && row.amount > 0)
+    .sort((a, b) => (a.date === b.date ? (a.time ?? '').localeCompare(b.time ?? '') : a.date.localeCompare(b.date)));
+
+  if (mine.length < 2) return null;
+
+  return (
+    <Disclosure summary="언제 썼는지 보기" count={mine.length}>
+      <View style={{ gap: space.sm }}>
+        {mine.map((row, index) => (
+          <View
+            key={index}
+            style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm }}
+          >
+            <View style={{ flexShrink: 1, gap: 1 }}>
+              <Txt variant="callout" numberOfLines={1}>
+                {row.merchant}
+              </Txt>
+              <Num variant="micro" tone="faint">
+                {row.date.slice(5).replace('-', '.')}
+                {row.time ? ` ${row.time}` : ''}
+              </Num>
+            </View>
+            <Num variant="bodyStrong">{won(row.amount)}</Num>
+          </View>
+        ))}
+      </View>
+    </Disclosure>
+  );
+}
 
 export default function CleanupRoute() {
   const { groups, cleanupRows, profile, setProfile, ai, parsed } = useSession();
@@ -421,6 +455,17 @@ export default function CleanupRoute() {
                       </Num>
                     </Num>
                   </View>
+
+                  {/*
+                    What the group is actually made of.
+
+                    "GS25 외 3곳 · 4건 · 14,800원" is a thing you can label but not recognise, and
+                    labelling something you do not recognise is guessing. The individual
+                    purchases are already on the phone, so the group opens to show them with
+                    their times — "10.05 11:02" is what turns an anonymous 4,300원 into the
+                    coffee you bought on the way to the station.
+                  */}
+                  <Receipts group={group} rows={cleanupRows} />
 
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
                     <Segments options={EXCLUSIONS} value={choice} onChange={(next) => setChoice(group, next)} />

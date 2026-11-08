@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, View } from 'react-native';
 import { Num, Txt } from '@/ui/Text';
+import { AgentFace } from '@/ui/AgentFace';
 import { LIMITS } from '@/domain/agents/limits';
 import { agentEntries, countRole, questionCount, rejectionCount } from '@/domain/agents/router';
 import { type Entry, type Role } from '@/domain/agents/types';
@@ -251,13 +252,20 @@ function SeatMark({ seat, state }: { seat: Seat; state: SeatState }) {
           backgroundColor: state === 'waiting' ? color.sunken : skin.bg,
           borderWidth: speaking ? 1.5 : 0,
           borderColor: skin.fg,
+          /* A seat that has not spoken is dimmed rather than blanked: the face is how you tell
+             which coach is coming up, and hiding it until they speak makes the rail a row of
+             identical grey discs. */
+          opacity: state === 'waiting' ? 0.45 : 1,
+          overflow: 'hidden',
         }}
       >
-        {/* The initial is the secondary cue the role palette's CVD distance depends on, so it is
-            only ever replaced by the stronger cue: a check mark for a seat that has spoken. */}
-        <Txt variant="label" style={{ color: state === 'waiting' ? color.inkFaint : skin.fg }}>
-          {state === 'done' ? '✓' : INITIAL[seat]}
-        </Txt>
+        {seat === 'user' ? (
+          <Txt variant="label" style={{ color: state === 'waiting' ? color.inkFaint : skin.fg }}>
+            {INITIAL[seat]}
+          </Txt>
+        ) : (
+          <AgentFace role={seat} size={30} />
+        )}
       </View>
     </View>
   );

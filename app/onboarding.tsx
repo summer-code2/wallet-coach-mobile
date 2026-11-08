@@ -28,21 +28,29 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
 
 type Card = { art: () => React.ReactNode; title: string; body: string };
 
+/*
+  Three cards, one sentence each.
+
+  They were two sentences each and the second one was always a qualification — what you do not
+  have to do, what is not sent. True, and nobody reads a caveat before they have seen the thing
+  it qualifies. The qualifications now live where they bite: the consent screen before a photo
+  is sent, and 내 데이터. These three say what happens, in the order it happens.
+*/
 const CARDS: Card[] = [
   {
     art: () => <ArtCapture />,
-    title: '캡처 한 장이면\n됩니다',
-    body: '카드사 앱에서 이용내역을 캡처해 고르기만 하세요. 엑셀을 받거나 파일을 옮길 필요 없어요.',
+    title: '캡처 한 장만\n올리면 돼요',
+    body: '카드사 앱 이용내역을 캡처해서 고르기만 하세요.',
   },
   {
     art: () => <ArtCoaches />,
-    title: '코치 네 명이\n같이 봅니다',
-    body: '어디에 얼마를 썼는지 계산하고, 줄일 곳 한 가지를 횟수와 금액까지 정해서 알려드려요.',
+    title: '코치 네 명이\n토론해서 찾아요',
+    body: '넷이 서로 따져가며 무엇을 몇 번 줄일지 숫자로 정해 드려요.',
   },
   {
     art: () => <ArtPrivacy />,
-    title: '내역은 이 폰에\n남습니다',
-    body: '거래내역은 기기 밖으로 나가지 않아요. 코칭에는 동의하셨을 때 카테고리 합계만 보냅니다.',
+    title: '내 정보는\n안전하게',
+    body: '내역은 이 폰에만 남고, 사진을 보낼 때는 그때마다 따로 여쭤봐요.',
   },
 ];
 

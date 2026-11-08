@@ -26,7 +26,7 @@ export default function IssuerRoute() {
         showsVerticalScrollIndicator={false}
       >
         <Txt variant="read" tone="muted">
-          카드사마다 이용내역을 꺼내는 방법이 달라서, 고르시면 그 카드사에 맞는 안내를 보여드려요.
+          고르시면 그 카드사에 맞는 캡처 방법을 알려드려요.
         </Txt>
 
         <ListGroup>
@@ -34,13 +34,8 @@ export default function IssuerRoute() {
             <Row
               key={issuer.id}
               title={issuer.name}
-              detail={
-                issuer.id === 'other'
-                  ? '캡처로 가져오기'
-                  : issuer.image?.verified
-                    ? '이미지·엑셀 모두 가능 (확인됨)'
-                    : '캡처로 가져오기 · 엑셀 경로는 미확인'
-              }
+              detail="사진으로 가져오기"
+
               trailing={<IssuerChip name={issuer.name} tint={issuer.tint} />}
               onPress={() => router.push({ pathname: '/import/guide', params: { issuer: issuer.id } })}
             />

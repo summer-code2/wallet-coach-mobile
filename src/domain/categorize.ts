@@ -49,7 +49,13 @@ const KEYWORDS: [Category, string[]][] = [
   ],
   [
     '편의점',
-    ['gs25', '지에스25', 'cu편의점', '씨유', '세븐일레븐', '7eleven', '이마트24', '미니스톱', '편의점'],
+    [
+      'gs25', '지에스25', 'cu편의점', '씨유', '세븐일레븐', '세븐', '7eleven', '이마트24', '미니스톱',
+      'ministop', '스토리웨이', '편의점',
+      /* Bare "CU" needs its own rule rather than a keyword: as a substring it would also match
+         픽CU, CUBE and any romanised name containing those two letters. `cuWord` below matches
+         it only as a standalone token. */
+    ],
   ],
   [
     '장보기',
@@ -100,12 +106,27 @@ const KEYWORDS: [Category, string[]][] = [
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
 
 /**
+ * Brands whose name is too short to match as a substring.
+ *
+ * "CU 선릉점" is the case that forced this. As a keyword, `cu` would also fire on CUBE, 픽CU and
+ * any romanisation containing those two letters; left out, every CU in a statement fell to
+ * 미분류 and was put in front of the user to label by hand, which is what prompted
+ * "이건 그냥 자동으로 편의점으로 분류해". Matched against the *unnormalised* name so the word
+ * boundary still exists — normalising strips the spaces that make it a word.
+ */
+const SHORT_BRANDS: [Category, RegExp][] = [['편의점', /(^|[^a-z0-9가-힣])cu([^a-z0-9가-힣]|$)/i]];
+
+/**
  * Returns a category, or null when the merchant is not recognised. Callers should keep
  * null as 미분류 and offer the user a way to label it rather than guessing.
  */
 export function classifyMerchant(merchant: string): Category | null {
   const name = normalize(merchant);
   if (!name) return null;
+
+  for (const [category, pattern] of SHORT_BRANDS) {
+    if (pattern.test(merchant)) return category;
+  }
 
   for (const [category, keywords] of KEYWORDS) {
     for (const keyword of keywords) {
