@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { cadenceLabel, planDiff, priced, samePlan, type Plan, type Proposal } from '../../src/domain/plan';
 import { won } from '../../src/domain/format';
 import { AiError, AiShapeError, getAiStatus, schemaInstruction } from '../ai/provider';
@@ -122,7 +121,7 @@ function fallbackTurn(facts: Facts, entries: Entry[], role: Role, reason: string
 
 export async function runTurn(raw: unknown): Promise<TurnResult> {
   const { facts, entries } = sanitizeConsultRequest(raw);
-  const runId = randomUUID();
+  const runId = crypto.randomUUID();
   const history = agentEntries(entries);
   const step = history.length + 1;
 
@@ -143,7 +142,7 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
   if (!facts.consent) {
     return fallbackTurn(facts, entries, role, '외부 AI 전송에 동의하지 않아 규칙 기반으로 계산했어요.', runId);
   }
-  if (!getAiStatus().ready) {
+  if (!(await getAiStatus()).ready) {
     return fallbackTurn(facts, entries, role, 'AI 연결이나 예산 한도를 확인할 수 없어 규칙 기반으로 계산했어요.', runId);
   }
 

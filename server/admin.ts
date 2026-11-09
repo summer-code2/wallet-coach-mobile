@@ -130,10 +130,10 @@ function summariseRuns(rows: TraceRow[]): RunSummary[] {
 }
 
 /** The dashboard's figures. Every one is counted from the trace or read from the ledger. */
-export function adminOverview() {
+export async function adminOverview() {
   const rows = readTrace();
   const runs = summariseRuns(rows);
-  const status = getAiStatus();
+  const status = await getAiStatus();
 
   const since = Date.now() - 24 * 60 * 60 * 1000;
   const recent = runs.filter((run) => Date.parse(run.startedAt) >= since);

@@ -13,7 +13,7 @@ import { clearMemory } from '@/native/coach-memory';
 import { won } from '@/domain/format';
 import { useSession } from '@/state/session';
 import { leaveFlow } from '@/state/navigation';
-import { API_BASE_URL } from '@/api/client';
+import { API_BASE_LABEL } from '@/api/client';
 import { color, space } from '@/theme/tokens';
 
 /**
@@ -167,7 +167,7 @@ export default function PrivacyRoute() {
               was a note to another developer, printed in a user's settings.
             */}
             <Num variant="caption" tone="faint">
-              전송 대상 서버: {API_BASE_URL}
+              전송 대상 서버: {API_BASE_LABEL}
             </Num>
           </View>
         </Panel>

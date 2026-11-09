@@ -4,29 +4,33 @@ import { resolve } from 'node:path';
 import { config as loadEnv } from 'dotenv';
 
 /**
- * The coaching server for the mobile app.
+ * The coaching server for the mobile app, as it runs on the developer's own machine.
  *
  * It exists for one reason: the OpenAI key must not be in the app bundle. A React Native bundle
  * is a downloadable JavaScript file, so a key inside it is a published key — no amount of
- * obfuscation changes that. Everything that costs money happens here, behind three endpoints,
- * and the phone sends only what the user consented to send.
+ * obfuscation changes that. Everything that costs money happens behind these endpoints, and the
+ * phone sends only what the user consented to send.
  *
- * It is a *copy* of the original project's three Next.js route handlers, not a reference to them.
- * The original at /root/wallet-coach keeps its own code, its own .env.local and its own spend
- * ledger, and nothing here reads or writes any of those files. The analysis and agent logic is
- * shared with the app through ../src/domain, which is pure TypeScript with no filesystem access —
- * that is why the same code can run in both places.
+ * What this file is *not*, any more, is the only way to serve them. The handlers moved to
+ * `server/routes.ts` as Web `Request` → `Response` functions, and `app/api/**+api.ts` serves the
+ * same ones on EAS Hosting; this file is now a `node:http` adapter onto them plus the two things
+ * that are only true locally — the file-backed spend ledger and trace log, installed below, and
+ * the admin console's routes, which are deliberately not deployed.
  *
- * Deliberately `node:http` with no framework: three routes and a JSON body do not need one, and
- * every dependency is one more thing that can fail to install on the machine this has to run on.
+ * It is a *copy* of the original project's route handlers, not a reference to them. The original
+ * at /root/wallet-coach keeps its own code, its own .env.local and its own spend ledger, and
+ * nothing here reads or writes any of those files. The analysis and agent logic is shared with
+ * the app through ../src/domain, which is pure TypeScript with no filesystem access — that is
+ * why the same code can run in both places.
  */
 
-import { AiError, getAiStatus } from './ai/provider';
-import { readSlice, sliceCostUsd, type VisionSlice } from './ai/vision';
 import { adminConfig, adminOverview, adminRun, adminRuns } from './admin';
-import { AssistError, runAssist } from './ai/assist';
-import { runTurn } from './agents/run';
-import { InputError } from '../src/domain/agents/sanitize';
+import { getAiStatus } from './ai/provider';
+import { setTraceSink } from './ai/trace';
+import { fileTraceSink } from './trace-file';
+import { fileBackend } from './ledger-file';
+import { setLedgerBackend } from './ledger';
+import * as routes from './routes';
 
 /**
  * Environment, read from this folder and nowhere else.
@@ -37,193 +41,126 @@ import { InputError } from '../src/domain/agents/sanitize';
  * The two state paths are pinned absolute on purpose. Left relative they would resolve against
  * the working directory, and running this from /root/wallet-coach by mistake would have it
  * writing the *original's* spend ledger — the one file this project must never touch.
+ *
+ * The two `set…` calls are what make this process the file-backed one. Without them the ledger
+ * would be in memory and the trace would go nowhere: that is exactly the configuration the
+ * deployed Worker runs, and it is why neither module reaches for a filesystem on its own.
  */
 function prepareEnvironment() {
   loadEnv({ path: resolve(__dirname, '.env'), quiet: true });
   process.env.AI_BUDGET_FILE ??= resolve(__dirname, '.data/ai-budget.json');
   process.env.AI_TRACE_FILE ??= resolve(__dirname, '.data/agent-trace.log');
+  setLedgerBackend(fileBackend());
+  setTraceSink(fileTraceSink());
 }
 
 const PORT = Number(process.env.PORT ?? 4300);
 /** 0.0.0.0 so a phone on the same network can reach it; see README for the WSL case. */
 const HOST = process.env.HOST ?? '0.0.0.0';
 
-/** Generous enough for a whole blackboard, small enough that nothing can flood memory. */
-const MAX_BODY_BYTES = 256 * 1024;
+/** The outer limit on a request body. Each route applies its own, smaller one — see routes.ts. */
+const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
 
-/**
- * The image route needs its own, larger ceiling.
- *
- * One slice is a downscaled JPEG, base64'd — a few hundred KB. The blackboard limit above would
- * reject the first one, and raising that limit for every route would let a malformed consult
- * body tie up eight megabytes of memory. So the cap is per route and this one is only reachable
- * by the endpoint that genuinely carries a picture.
- */
-const MAX_IMAGE_BODY_BYTES = 8 * 1024 * 1024;
+/* ------------------------------------------------------------------ */
+/* node:http ↔ Web                                                    */
+/* ------------------------------------------------------------------ */
 
-const json = (response: ServerResponse, status: number, body: unknown) => {
-  const text = JSON.stringify(body);
-  response.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(text),
-    'Cache-Control': 'no-store',
-  });
-  response.end(text);
-};
-
-async function readJsonBody(request: IncomingMessage, cap = MAX_BODY_BYTES): Promise<unknown> {
+async function collectBody(request: IncomingMessage): Promise<Buffer | undefined> {
+  if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     size += (chunk as Buffer).length;
-    if (size > cap) throw new SyntaxError('본문이 너무 큽니다.');
+    if (size > MAX_REQUEST_BYTES) throw new Error('본문이 너무 큽니다.');
     chunks.push(chunk as Buffer);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return Buffer.concat(chunks);
 }
 
-async function handle(request: IncomingMessage, response: ServerResponse) {
-  const path = (request.url ?? '/').split('?')[0];
-
-  /*
-    CORS is open because the only clients are this app and a browser on the developer's own LAN,
-    and there is no cookie, session or credential to steal with a cross-origin request — the
-    server holds no user state at all. What it does hold is a spend budget, which is why the hard
-    dollar ceiling lives in the provider rather than in an access check.
-  */
-  response.setHeader('Access-Control-Allow-Origin', '*');
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  response.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  if (request.method === 'OPTIONS') {
-    response.writeHead(204);
-    response.end();
-    return;
+async function toWebRequest(request: IncomingMessage): Promise<Request> {
+  const host = request.headers.host ?? `${HOST}:${PORT}`;
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (typeof value === 'string') headers.set(name, value);
+    else if (Array.isArray(value)) headers.set(name, value.join(', '));
   }
+  const body = await collectBody(request);
+  return new Request(`http://${host}${request.url ?? '/'}`, {
+    method: request.method ?? 'GET',
+    headers,
+    /* `Uint8Array` rather than the `Buffer` itself: both carry the same bytes, and only the
+       former is a `BodyInit` the Web `Request` constructor accepts. */
+    ...(body && body.length > 0 ? { body: new Uint8Array(body) } : {}),
+  });
+}
 
-  if (path === '/api/health' && request.method === 'GET') {
-    return json(response, 200, { ok: true, service: 'wallet-coach-mobile' });
-  }
+async function send(response: ServerResponse, result: Response) {
+  const text = await result.text();
+  const headers: Record<string, string> = {};
+  result.headers.forEach((value, name) => {
+    headers[name] = value;
+  });
+  headers['Content-Length'] = String(Buffer.byteLength(text));
+  response.writeHead(result.status, headers);
+  response.end(text);
+}
 
-  /** Budget and availability, read fresh on every request so the UI never shows a stale figure. */
-  if (path === '/api/ai/status' && request.method === 'GET') {
-    return json(response, 200, getAiStatus());
-  }
+/* ------------------------------------------------------------------ */
+/* Routing                                                            */
+/* ------------------------------------------------------------------ */
 
-  if (path === '/api/consult/turn' && request.method === 'POST') {
-    let body: unknown;
-    try {
-      body = await readJsonBody(request);
-    } catch {
-      return json(response, 400, { error: '요청 본문을 읽지 못했습니다.' });
-    }
-    try {
-      return json(response, 200, await runTurn(body));
-    } catch (error) {
-      // A malformed blackboard is the caller's problem and is reported as such. Anything else is
-      // logged server-side and answered generically, so internals do not leak to the phone.
-      if (error instanceof InputError) return json(response, 400, { error: error.message });
-      console.error('[consult/turn]', error);
-      return json(response, 500, { error: '상담을 진행하지 못했습니다. 잠시 후 다시 시도해 주세요.' });
-    }
-  }
+/**
+ * The admin console's data.
+ *
+ * Read-only, every one of them, and none of them can reach user data because this process
+ * never receives any: no merchant name, no transaction row, no statement image is retained
+ * past the request that carried it. What these expose is the operator's own system — spend,
+ * configuration, and the run log — on a server that binds to a LAN the operator controls.
+ *
+ * That is the whole access story, and it is deliberately not dressed up as more. There is no
+ * login here, because a login that guards a dev server on your own Wi-Fi is theatre, and
+ * theatre is worse than an honest README line: do not expose this port to the internet.
+ *
+ * Which is also why these four are absent from `app/api/` and the deployed server answers 404
+ * for them. The console reads a trace file, and the deployed build has no file to read.
+ */
+async function adminRoute(path: string, method: string): Promise<Response | null> {
+  if (method !== 'GET') return null;
 
-  if (path === '/api/cleanup/assist' && request.method === 'POST') {
-    let body: unknown;
-    try {
-      body = await readJsonBody(request);
-    } catch {
-      return json(response, 400, { error: '요청 본문을 읽지 못했습니다.' });
-    }
-    try {
-      return json(response, 200, await runAssist(body));
-    } catch (error) {
-      if (error instanceof AssistError) return json(response, 400, { error: error.message });
-      if (error instanceof AiError) return json(response, 502, { error: error.message });
-      console.error('[cleanup/assist]', error);
-      return json(response, 500, { error: '정리 도우미를 실행하지 못했습니다.' });
-    }
-  }
+  if (path === '/api/admin/overview') return routes.json(200, await adminOverview());
+  if (path === '/api/admin/runs') return routes.json(200, adminRuns());
+  if (path === '/api/admin/config') return routes.json(200, adminConfig());
 
-  /**
-   * Reading one slice of a statement screenshot.
-   *
-   * One slice per request on purpose. A long capture becomes six or seven of these, and sending
-   * them together would mean one timeout loses the lot and one oversized body is rejected
-   * whole; separately, the phone can show progress, keep what already succeeded, and stop the
-   * moment the budget says no. The image is never written anywhere — it exists in this body and
-   * in the outbound call, and nowhere else.
-   */
-  if (path === '/api/vision/read' && request.method === 'POST') {
-    let body: unknown;
-    try {
-      body = await readJsonBody(request, MAX_IMAGE_BODY_BYTES);
-    } catch {
-      return json(response, 400, { error: '이미지를 읽지 못했습니다. 더 작게 잘라 보내주세요.' });
-    }
-
-    const slice = body as Partial<VisionSlice>;
-    if (typeof slice?.base64 !== 'string' || !slice.base64 || !/^[A-Za-z0-9+/=]+$/.test(slice.base64)) {
-      return json(response, 400, { error: '이미지 형식이 올바르지 않습니다.' });
-    }
-    const sourceImage = Number.isInteger(slice.sourceImage) ? Number(slice.sourceImage) : 0;
-
-    try {
-      const { rows, meta } = await readSlice({ base64: slice.base64, sourceImage });
-      return json(response, 200, { rows, meta, sourceImage });
-    } catch (error) {
-      if (error instanceof AiError) return json(response, 502, { error: error.message });
-      // Never the error object: it can carry the request body, and the body is the picture.
-      console.error('[vision/read] unexpected failure');
-      return json(response, 500, { error: '이미지를 인식하지 못했습니다.' });
-    }
-  }
-
-  /** What one slice can cost, so the app can price an import before the user agrees to it. */
-  if (path === '/api/vision/quote' && request.method === 'GET') {
-    const status = getAiStatus();
-    return json(response, 200, {
-      perSliceUsd: sliceCostUsd(),
-      remainingUsd:
-        status.spendLimitUsd !== null && status.reservedUsd !== null
-          ? Math.max(0, status.spendLimitUsd - status.reservedUsd)
-          : null,
-      ready: status.ready,
-    });
-  }
-
-  /*
-    The admin console's data.
-
-    Read-only, every one of them, and none of them can reach user data because this process
-    never receives any: no merchant name, no transaction row, no statement image is retained
-    past the request that carried it. What these expose is the operator's own system — spend,
-    configuration, and the run log — on a server that binds to a LAN the operator controls.
-
-    That is the whole access story, and it is deliberately not dressed up as more. There is no
-    login here, because a login that guards a dev server on your own Wi-Fi is theatre, and
-    theatre is worse than an honest README line: do not expose this port to the internet.
-  */
-  if (path === '/api/admin/overview' && request.method === 'GET') {
-    return json(response, 200, adminOverview());
-  }
-
-  if (path === '/api/admin/runs' && request.method === 'GET') {
-    return json(response, 200, adminRuns());
-  }
-
-  if (path.startsWith('/api/admin/runs/') && request.method === 'GET') {
+  if (path.startsWith('/api/admin/runs/')) {
     const runId = decodeURIComponent(path.slice('/api/admin/runs/'.length));
     // A run id is a UUID the server generated; anything else is not worth a filesystem read.
-    if (!/^[\w-]{1,64}$/.test(runId)) return json(response, 400, { error: '잘못된 실행 번호입니다.' });
+    if (!/^[\w-]{1,64}$/.test(runId)) return routes.json(400, { error: '잘못된 실행 번호입니다.' });
     const run = adminRun(runId);
-    return run ? json(response, 200, run) : json(response, 404, { error: '그런 실행 기록이 없습니다.' });
+    return run ? routes.json(200, run) : routes.json(404, { error: '그런 실행 기록이 없습니다.' });
   }
 
-  if (path === '/api/admin/config' && request.method === 'GET') {
-    return json(response, 200, adminConfig());
-  }
+  return null;
+}
 
-  return json(response, 404, { error: '없는 경로입니다.' });
+async function route(request: Request): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const method = request.method;
+
+  if (method === 'OPTIONS') return routes.preflight();
+
+  /* No invite-code check on this transport: the deployed one applies it (server/access.ts),
+     and on a LAN the operator controls there is nobody to check. */
+  if (pathname === '/api/health' && method === 'GET') return routes.health();
+  if (pathname === '/api/ai/status' && method === 'GET') return routes.aiStatus();
+  if (pathname === '/api/consult/turn' && method === 'POST') return routes.consultTurn(request);
+  if (pathname === '/api/cleanup/assist' && method === 'POST') return routes.cleanupAssist(request);
+  if (pathname === '/api/vision/read' && method === 'POST') return routes.visionRead(request);
+  if (pathname === '/api/vision/quote' && method === 'GET') return routes.visionQuote();
+
+  const admin = await adminRoute(pathname, method);
+  if (admin) return admin;
+
+  return routes.json(404, { error: '없는 경로입니다.' });
 }
 
 /** Every address a phone could use, printed at startup so nobody has to go looking for it. */
@@ -236,23 +173,31 @@ function lanAddresses(): string[] {
 function main() {
   prepareEnvironment();
 
-  const server = createServer((request, response) => {
-    void handle(request, response).catch((error: unknown) => {
+  const server = createServer((incoming, response) => {
+    void (async () => {
+      const result = await route(await toWebRequest(incoming));
+      await send(response, result);
+    })().catch((error: unknown) => {
       console.error('[server] unhandled', error);
-      if (!response.headersSent) json(response, 500, { error: '요청을 처리하지 못했습니다.' });
+      if (!response.headersSent) {
+        void send(response, routes.json(500, { error: '요청을 처리하지 못했습니다.' }));
+      }
     });
   });
 
   server.listen(PORT, HOST, () => {
-    const status = getAiStatus();
-    const money = (value: number | null, digits: number) => (value === null ? '확인 불가' : '$' + value.toFixed(digits));
-    console.log('지갑 닫을 시간 — 모바일 코칭 서버');
-    console.log('  listening      http://' + HOST + ':' + PORT);
-    for (const address of lanAddresses()) console.log('  phone can use  http://' + address + ':' + PORT);
-    console.log('  model          ' + status.model);
-    console.log('  budget         ' + money(status.reservedUsd, 4) + ' / ' + money(status.spendLimitUsd, 2));
-    console.log('  AI ready       ' + status.ready + '  (' + status.message + ')');
-    console.log('  ledger         ' + process.env.AI_BUDGET_FILE);
+    void (async () => {
+      const status = await getAiStatus();
+      const money = (value: number | null, digits: number) =>
+        value === null ? '확인 불가' : '$' + value.toFixed(digits);
+      console.log('지갑 닫을 시간 — 모바일 코칭 서버');
+      console.log('  listening      http://' + HOST + ':' + PORT);
+      for (const address of lanAddresses()) console.log('  phone can use  http://' + address + ':' + PORT);
+      console.log('  model          ' + status.model);
+      console.log('  budget         ' + money(status.reservedUsd, 4) + ' / ' + money(status.spendLimitUsd, 2));
+      console.log('  AI ready       ' + status.ready + '  (' + status.message + ')');
+      console.log('  ledger         ' + process.env.AI_BUDGET_FILE);
+    })();
   });
 }
 

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { CATEGORIES } from '../../src/domain/categorize';
 import { TIME_BAND_LABEL, type TimeBand } from '../../src/domain/transactions';
 import type { Exclusion, RuleWhen } from '../../src/domain/profile';
@@ -157,14 +156,14 @@ function readWhen(raw: unknown): RuleWhen | null {
 
 export async function runAssist(raw: unknown): Promise<AssistResult> {
   const request = sanitizeAssistRequest(raw);
-  const runId = randomUUID();
+  const runId = crypto.randomUUID();
 
   const wantsLabels = request.nameConsent && request.merchants.length > 0;
   const wantsRules = request.note.length > 0;
   if (!wantsLabels && !wantsRules) {
     return { labels: [], rules: [], needsCondition: [], runId, notice: '해석할 내용이 없습니다.' };
   }
-  if (!getAiStatus().ready) {
+  if (!(await getAiStatus()).ready) {
     throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
   }
 

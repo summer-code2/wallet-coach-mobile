@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { INVITE_CODE } from './invite';
 
 /**
  * Where the coaching server is, and how to talk to it.
@@ -30,14 +31,15 @@ function resolveBaseUrl(): string {
   if (host) return 'http://' + host + ':' + DEV_PORT;
 
   /*
-    On web `hostUri` is not always populated by the time this module is evaluated, and guessing
-    127.0.0.1 there is actively wrong: the browser may be on a different machine from the server,
-    which is exactly the case when the dev server runs inside WSL. The page's own origin is the
-    one host known to be reachable from wherever this is running.
+    No `hostUri` and a browser: this is the deployed web build, where the coaching server is not
+    a separate process on a port at all — it is this same origin, served by `app/api/**+api.ts`
+    on EAS Hosting. An empty base leaves every path below relative, which is what reaches it.
+
+    This case used to guess `window.location.hostname:4300`, which was the right answer when the
+    only browser here was a developer's own pointed at `expo start --web` — and that one still
+    arrives with a `hostUri` and is handled above, so it keeps working unchanged.
   */
-  if (typeof window !== 'undefined' && window.location?.hostname) {
-    return 'http://' + window.location.hostname + ':' + DEV_PORT;
-  }
+  if (typeof window !== 'undefined' && window.location?.origin) return '';
 
   // Last resort: a simulator on the same machine as the server.
   return 'http://127.0.0.1:' + DEV_PORT;
@@ -51,6 +53,17 @@ function resolveBaseUrl(): string {
  * making it would make that statement untrue.
  */
 export const API_BASE_URL = resolveBaseUrl();
+
+/**
+ * The same address, in words, for a screen to print.
+ *
+ * `API_BASE_URL` is deliberately empty in the deployed web build, because there the server *is*
+ * this origin. The privacy screen prints the address as "where your category totals go", and an
+ * empty string there would turn a true statement into a blank one. So requests read the value
+ * above and anything shown to a person reads this.
+ */
+export const API_BASE_LABEL: string =
+  API_BASE_URL || (typeof window !== 'undefined' ? window.location?.origin || '이 서버' : '이 서버');
 
 export class ApiError extends Error {}
 
@@ -66,7 +79,14 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs: number = 
     response = await fetch(API_BASE_URL + path, {
       ...init,
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        /* The tester's invite code, when this copy is carrying one. The deployed server spends
+           nothing without it; the local server ignores it, because on a LAN the operator
+           controls there is nobody to check. */
+        ...(INVITE_CODE ? { Authorization: `Bearer ${INVITE_CODE}` } : {}),
+        ...(init?.headers ?? {}),
+      },
     });
   } catch (cause) {
     const aborted = cause instanceof Error && cause.name === 'AbortError';
@@ -74,7 +94,7 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs: number = 
       aborted
         ? '서버 응답이 너무 오래 걸려 중단했어요. 잠시 후 다시 시도해 주세요.'
         : '코칭 서버에 연결하지 못했어요. 서버가 켜져 있는지, 폰과 같은 네트워크인지 확인해 주세요. (' +
-          API_BASE_URL +
+          API_BASE_LABEL +
           ')',
     );
   } finally {

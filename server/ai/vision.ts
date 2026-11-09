@@ -131,7 +131,7 @@ export const __test = { scrub };
 
 /** Reads one slice. Throws `AiError` on anything that leaves nothing usable. */
 export async function readSlice(slice: VisionSlice): Promise<{ rows: VisionRow[]; meta: AiMeta }> {
-  if (!getAiStatus().ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
+  if (!(await getAiStatus()).ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
 
   const config = jobConfig('vision');
   const spec = specOf(config.model);
@@ -170,7 +170,7 @@ export async function readSlice(slice: VisionSlice): Promise<{ rows: VisionRow[]
      base64 JPEG — hundreds of kilobytes — but an image is billed by area, not by the size of
      its encoding. Reserving on bytes would hold back dollars for a call that costs a cent and
      the cap would refuse the third slice of a long capture. */
-  const reserved = budget.reserve(worstCaseUsd(config.model, IMAGE_TOKEN_CEILING, config.maxOutputTokens));
+  const reserved = await budget.reserve(worstCaseUsd(config.model, IMAGE_TOKEN_CEILING, config.maxOutputTokens));
   let spent = 0;
 
   try {
@@ -181,7 +181,13 @@ export async function readSlice(slice: VisionSlice): Promise<{ rows: VisionRow[]
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
         body,
         signal: AbortSignal.timeout(spec.timeoutMs),
-        redirect: 'error',
+        /* 'manual', not 'error'. The intent is the same — never follow a redirect away from
+           the host we meant to call — but Cloudflare Workers does not implement the 'error'
+           mode and throws a TypeError while the Request is still being constructed, before
+           anything is sent. That is what made every model call on the deployed server fail in
+           a tenth of a second and fall back to the rule-based turn, while the same code worked
+           locally on Node. With 'manual' a redirect comes back as a 3xx the caller rejects. */
+        redirect: 'manual',
       });
     } catch {
       throw new AiError('AI 서버에 연결하지 못했습니다.');
@@ -241,7 +247,7 @@ export async function readSlice(slice: VisionSlice): Promise<{ rows: VisionRow[]
       meta: { model: spec.id, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens },
     };
   } finally {
-    budget.settle(reserved, spent);
+    await budget.settle(reserved, spent);
   }
 }
 

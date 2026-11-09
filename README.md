@@ -211,12 +211,134 @@ node tests/live.consult.mjs rejection # 반려 → 재제안 경로 강제
 node tests/live.assist.mjs            # 정리 도우미 1회
 ```
 
-`npm run web`으로 브라우저에서 화면을 확인할 수 있습니다. 배포 대상이 아니라 개발 중
-화면을 들여다보기 위한 용도입니다.
+`npm run console`로 브라우저에서 화면을 확인할 수 있습니다. 개발 중 화면을 들여다보는
+용도이고, 사람에게 보여줄 웹은 6장의 배포를 거칩니다.
 
 ---
 
-## 6. 폴더 구조
+## 6. 배포 — 웹으로 몇 명에게 보여주기
+
+몇 명에게 "써봐" 하고 건넬 때의 경로입니다. EAS Hosting에 웹 화면과 API 라우트를 함께
+올립니다. 폰 앱 배포(TestFlight·스토어)와는 별개입니다.
+
+### 6-1. 왜 서버가 같이 올라가는가
+
+라우트는 `server/routes.ts`에 Web 표준 `Request → Response` 핸들러로 한 번만 쓰여 있고,
+두 전송 방식이 같은 함수를 씁니다.
+
+- `server/index.ts` — 로컬 `npm run server`. `node:http`를 그 핸들러에 붙이는 어댑터입니다.
+  지출 원장은 `server/.data/ai-budget.json`(파일 락), 트레이스는 로그 파일.
+- `app/api/**+api.ts` — EAS Hosting, 즉 Cloudflare Workers. 파일시스템이 없으므로 원장은
+  Upstash Redis의 `INCRBYFLOAT` 카운터이고, 트레이스 싱크는 설치되지 않습니다(기록 안 함).
+
+관리자 콘솔 라우트(`/api/admin/*`)는 일부러 배포하지 않습니다. 읽을 로그 파일이 없고,
+운영자용 화면을 인터넷에 둘 이유도 없습니다. 배포된 서버는 그 경로에 404로 답합니다.
+
+어느 모듈도 스스로 파일시스템을 찾지 않습니다. 백엔드는 띄우는 쪽이 꽂아 줍니다
+(`setLedgerBackend`, `setTraceSink`) — 그래서 `node:fs`가 Worker 번들의 의존 그래프에
+아예 들어가지 않습니다.
+
+### 6-2. 초대 코드
+
+배포된 서버는 코드 없이 한 푼도 쓰지 않습니다(`server/access.ts`).
+
+- `ACCESS_CODES` — 쉼표로 구분한 코드 목록. 추측을 막는 건 길이뿐이니(횟수 제한 없음)
+  `node tools/make-codes.mjs`로 만드세요. 16바이트 난수입니다.
+- `ACCESS_CODE_LIMIT_USD` — 1인당 상한, 기본 $0.60. 전체 $5 천장과 별개이고, 6-5의
+  저장소가 있을 때만 적용됩니다.
+- 코드는 `Authorization: Bearer <코드>`로도, `?code=<코드>`로도 받습니다. 후자가 있어서
+  초대가 링크 한 장(= QR 한 장)으로 끝납니다. 웹 앱은 코드를 localStorage에 넣고 주소창에서
+  지웁니다(`src/api/invite.ts`).
+- 지출 기록 저장소가 없으면 서버는 503으로 닫힙니다. 재시작마다 잊는 한도는 한도가 아니라서.
+  저장소 없이 띄우려면 6-5처럼 명시적으로 켜야 합니다.
+
+사람마다 다른 코드를 주세요. 1인당 상한은 코드를 공유하지 않을 때만 의미가 있고, 누가 얼마나
+썼는지도 그걸로 봅니다.
+
+### 6-3. 절차
+
+```bash
+eas login
+
+# 1) 지출 상한을 어디서 지킬지 — 6-5를 먼저 읽고 하나만 고르세요
+eas env:set --environment production --name ALLOW_UNMETERED_SPEND --value true --visibility plaintext
+
+# 2) OpenAI 키와 AI 활성화
+eas env:set --environment production --name OPENAI_API_KEY --value sk-... --visibility sensitive
+eas env:set --environment production --name AI_ENABLED     --value true   --visibility plaintext
+
+# 3) 초대 코드
+node tools/make-codes.mjs 4
+eas env:set --environment production --name ACCESS_CODES --value <위 출력> --visibility sensitive
+
+# (나) 방식일 때만 1인당 상한이 의미가 있습니다
+eas env:set --environment production --name ACCESS_CODE_LIMIT_USD --value 0.60 --visibility plaintext
+
+# 4) 내보내고 올리기 — --environment 를 빼면 변수가 하나도 실리지 않습니다
+npx expo export -p web
+eas deploy --prod --environment production
+```
+
+`app.json`의 `web.output`은 `server`입니다. API 라우트가 export에 포함되는 유일한 값입니다.
+
+처음 배포할 때 두 번 걸려 넘어진 지점이 있습니다. 둘 다 증상이 같습니다 — 라우트가
+`process.env`를 전부 `undefined`로 읽고 503으로 닫힙니다.
+
+- `eas deploy`에 `--environment production`을 줘야 그 환경의 변수가 배포본에 실립니다.
+  export 시점이 아니라 배포 시점에 올라갑니다.
+- `--visibility secret`으로 만든 변수는 **Hosting 런타임에 실리지 않습니다**(빌더 전용).
+  서버가 읽어야 하는 값은 `plaintext` 아니면 `sensitive`여야 합니다. 이미 secret으로
+  만들었다면 가시성을 바꿀 수 없으니 `eas env:delete` 후 다시 만들어야 합니다.
+
+### 6-5. 지출 상한을 어디서 지키는가
+
+배포된 서버는 둘 중 한 방식이어야 뜹니다. 아무것도 설정하지 않으면 503으로 닫힙니다.
+
+**(가) OpenAI 계정 쪽 한도에 맡기기** — `ALLOW_UNMETERED_SPEND=true`
+
+platform.openai.com → Settings → Limits에서 이 프로젝트의 월 한도를 걸어 두고, 서버는 세지
+않습니다. 가입할 서비스가 없는 대신 포기하는 것이 있습니다.
+
+- 1인당 상한이 **적용되지 않습니다.** 한 사람이 전체를 다 쓸 수 있습니다.
+- 앱이 보여주는 "남은 예산"은 그 인스턴스가 깨어 있는 동안의 숫자일 뿐, 재시작하면 0부터
+  다시 셉니다. `/api/vision/quote`는 1인당 남은 금액을 아예 보고하지 않습니다.
+- `ai/provider.ts`의 $5 천장도 같은 이유로 신뢰할 수 없습니다. 실제 정지선은 OpenAI 한도
+  하나뿐이므로, 그 숫자를 낮게 잡아 두는 것이 이 방식의 유일한 안전장치입니다.
+
+초대 코드는 그대로 동작합니다. 코드 목록은 환경변수라 저장소가 필요 없습니다.
+
+**(나) 서버가 직접 세기** — Upstash Redis
+
+upstash.com에서 Redis를 만들고 REST 자격증명을 넣으면, 1인당 상한과 $5 천장이 재시작을
+넘어 정확히 적용됩니다.
+
+```bash
+eas env:set --environment production --name UPSTASH_REDIS_REST_URL   --value https://....upstash.io --visibility sensitive
+eas env:set --environment production --name UPSTASH_REDIS_REST_TOKEN --value ...                    --visibility sensitive
+```
+
+둘 다 설정하면 (나)가 이깁니다 — 실제로 세는 쪽이 있으면 그쪽을 씁니다.
+
+배포 주소가 나오면 나눠줄 링크를 만듭니다.
+
+```bash
+node tools/make-codes.mjs 4 https://<배포주소>
+```
+
+### 6-4. 배포하면 달라지는 것
+
+- 앱은 코칭 서버를 같은 출처에서 찾습니다(`API_BASE_URL`이 빈 문자열). 사람에게 주소를
+  보여줄 때는 `API_BASE_LABEL`을 씁니다 — 개인정보 화면의 "전송 대상 서버"가 비면 참인
+  문장이 빈 문장이 되므로.
+- (나)에서는 1인당 상한이 `/api/vision/quote`의 `remainingUsd`에도 반영됩니다. 전체
+  예산이 남아도 본인 몫이 없으면 사진 읽기를 시작하지 않습니다. (가)에서는 해당 없음.
+- 한 요청이 쓴 돈은 전역 원장의 증가분으로 재서 그 코드에 답니다. 동시에 들어온 두 요청은
+  서로 섞일 수 있고(합계는 언제나 맞습니다), 계정을 지키는 정확한 정지선은 전역 $5입니다.
+- 트레이스가 남지 않아 상담 내역을 나중에 들여다볼 수 없습니다. 그건 로컬에서.
+
+---
+
+## 7. 폴더 구조
 
 ```
 app/                  Expo Router 화면
@@ -246,7 +368,7 @@ tests/                단위·통합 273건, 서버 20건, 유료 실호출 3종
 
 ---
 
-## 7. 설계 원칙
+## 8. 설계 원칙
 
 1. **계산은 코드로, 판단은 AI.** 금액은 전부 `calculateSavings`가 계산합니다.
 2. **협업은 상태 기반 라우팅.** 검토관의 반려가 실제로 다음 발언자를 바꿉니다.

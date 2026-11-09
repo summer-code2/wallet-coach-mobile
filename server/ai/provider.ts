@@ -1,7 +1,5 @@
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
-import { dirname, resolve } from 'node:path';
 import { actualUsd, jobConfig, JOBS, specOf, worstCaseUsd, type Job, type ModelKey } from './models';
+import { GLOBAL, readLedger, reserve as reserveGlobal, settle as settleGlobal } from '../ledger';
 import { compact, schemaPromptLine, SCHEMAS, toLegacyShape } from './schemas';
 
 export type { AiMeta } from '../../src/domain/agents/types';
@@ -43,14 +41,12 @@ import type { AiMeta } from '../../src/domain/agents/types';
 */
 export const HARD_LIMIT_USD = 5.0;
 
-/**
- * Where the running total is kept.
- *
- * The caller pins this to an absolute path inside server/ at start-up (see server/index.ts). The
- * relative fallback is only reached if someone imports this module directly, and it still lands
- * under whatever directory they ran it from rather than anywhere near the original project.
- */
-const budgetFile = () => resolve(process.env.AI_BUDGET_FILE || '.data/ai-budget.json');
+/*
+  Where the running total is kept is no longer decided here. `../ledger` owns it, and which
+  backend answers — a locked file under server/.data locally, a Redis counter in the deployed
+  build — is chosen by whichever entrypoint installed one. The reason for the move is that the
+  deployed server runs on Cloudflare Workers and has no filesystem to lock.
+*/
 
 function spendLimit(): number {
   const raw = process.env.AI_SPEND_LIMIT_USD;
@@ -66,87 +62,14 @@ function spendLimit(): number {
 /* ------------------------------------------------------------------ */
 
 /**
- * `committedUsd` is what the cap is checked against: settled spend plus whatever is reserved for
- * calls currently in flight. `spentUsd` is the part that actually happened, which is what the
- * status screen reports. Keeping both is what lets a reservation be released without losing the
- * record of what a call cost.
- */
-export type Ledger = { version: 2; committedUsd: number; spentUsd: number; calls: number };
-
-const EMPTY: Ledger = { version: 2, committedUsd: 0, spentUsd: 0, calls: 0 };
-
-const sane = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-
-function readLedger(file: string): Ledger {
-  let raw: string;
-  try {
-    raw = readFileSync(file, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...EMPTY };
-    // A damaged ledger must block calls rather than silently bypass the spend cap.
-    throw new Error('AI 예산 기록을 확인할 수 없습니다.');
-  }
-
-  let value: Record<string, unknown>;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    throw new Error('AI 예산 기록을 확인할 수 없습니다.');
-  }
-
-  /* v1 held a single never-refunded `reservedUsd`. Everything it recorded was spent as far as
-     anyone can now tell, so it migrates to both counters rather than being discarded. */
-  if (value.version === 1 && sane(value.reservedUsd)) {
-    return { version: 2, committedUsd: value.reservedUsd, spentUsd: value.reservedUsd, calls: 0 };
-  }
-  if (value.version === 2 && sane(value.committedUsd) && sane(value.spentUsd) && sane(value.calls)) {
-    return { version: 2, committedUsd: value.committedUsd, spentUsd: value.spentUsd, calls: value.calls };
-  }
-  throw new Error('AI 예산 기록을 확인할 수 없습니다.');
-}
-
-/**
- * Applies a change to the ledger under an exclusive lock.
+ * Reserves the worst case before the request goes out. Throws when that would breach the cap.
  *
- * The lock file plus write-to-temp-then-rename is what makes a concurrent turn safe: two requests
- * can arrive at once and neither can read-modify-write over the other.
+ * One line, because the mechanism moved to `../ledger`: the reservation is an atomic increment
+ * whose own result decides whether it is allowed to stand, so two calls starting together cannot
+ * both see room that only one of them can have. What stays here is the only part that belongs to
+ * this module — which ceiling applies.
  */
-function withLedger<T>(change: (current: Ledger) => { next: Ledger; result: T }): T {
-  const file = budgetFile();
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-
-  let lock: number;
-  try {
-    lock = openSync(`${file}.lock`, 'wx', 0o600);
-  } catch {
-    throw new Error('AI 예산 기록이 사용 중입니다. 잠시 후 다시 시도해 주세요.');
-  }
-
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    const { next, result } = change(readLedger(file));
-    writeFileSync(temporary, JSON.stringify(next), { mode: 0o600, flag: 'wx' });
-    renameSync(temporary, file);
-    return result;
-  } finally {
-    try {
-      unlinkSync(temporary);
-    } catch {
-      /* nothing was written on the failure path */
-    }
-    closeSync(lock);
-    unlinkSync(`${file}.lock`);
-  }
-}
-
-/** Reserves the worst case before the request goes out. Throws when that would breach the cap. */
-function reserve(costUsd: number): number {
-  return withLedger((current) => {
-    const committedUsd = current.committedUsd + costUsd;
-    if (committedUsd > spendLimit()) throw new Error('AI 사용 예산 한도에 도달했습니다.');
-    return { next: { ...current, committedUsd }, result: costUsd };
-  });
-}
+const reserve = (costUsd: number): Promise<number> => reserveGlobal(costUsd, spendLimit(), GLOBAL);
 
 /**
  * Replaces a reservation with what the call actually cost.
@@ -156,28 +79,13 @@ function reserve(costUsd: number): number {
  * that one really was billed. Without this the ledger would keep reserving worst cases and the
  * budget would run out at roughly a fifth of the calls it can actually pay for.
  */
-function settle(reserved: number, spent: number) {
-  try {
-    withLedger((current) => ({
-      next: {
-        ...current,
-        committedUsd: Math.max(0, current.committedUsd - reserved + spent),
-        spentUsd: current.spentUsd + spent,
-        calls: current.calls + (spent > 0 ? 1 : 0),
-      },
-      result: undefined,
-    }));
-  } catch {
-    /* A failure to release leaves the reservation standing, which errs toward stopping early.
-       It must never mask the original error the caller is already handling. */
-  }
-}
+const settle = (reserved: number, spent: number): Promise<void> => settleGlobal(reserved, spent, GLOBAL);
 
 /* ------------------------------------------------------------------ */
 /* Status                                                              */
 /* ------------------------------------------------------------------ */
 
-export function getAiStatus() {
+export async function getAiStatus() {
   const enabled = process.env.AI_ENABLED === 'true';
   const configured = Boolean(process.env.OPENAI_API_KEY?.trim());
 
@@ -189,7 +97,7 @@ export function getAiStatus() {
 
   try {
     const spendLimitUsd = spendLimit();
-    const ledger = readLedger(budgetFile());
+    const ledger = await readLedger(GLOBAL);
     const ready = enabled && configured && ledger.committedUsd < spendLimitUsd;
     return {
       enabled,
@@ -323,7 +231,7 @@ export async function callJson({
   /** Narrows this job's schema for this request only — see `analystSchemaFor`. */
   schema?: Record<string, unknown>;
 }): Promise<{ data: Record<string, unknown>; meta: AiMeta }> {
-  if (!getAiStatus().ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
+  if (!(await getAiStatus()).ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
 
   const config = jobConfig(job);
   const spec = specOf(config.model);
@@ -332,7 +240,7 @@ export async function callJson({
   const bytes = Buffer.byteLength(body, 'utf8');
   if (bytes > 120_000) throw new AiError('AI 요청이 너무 큽니다.');
 
-  const reserved = reserve(worstCaseUsd(model, bytes, config.maxOutputTokens));
+  const reserved = await reserve(worstCaseUsd(model, bytes, config.maxOutputTokens));
   let spent = 0;
 
   try {
@@ -343,10 +251,23 @@ export async function callJson({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
         body,
         signal: AbortSignal.timeout(spec.timeoutMs),
-        redirect: 'error',
+        /* 'manual', not 'error'. The intent is the same — never follow a redirect away from
+           the host we meant to call — but Cloudflare Workers does not implement the 'error'
+           mode and throws a TypeError while the Request is still being constructed, before
+           anything is sent. That is what made every model call on the deployed server fail in
+           a tenth of a second and fall back to the rule-based turn, while the same code worked
+           locally on Node. With 'manual' a redirect comes back as a 3xx the caller rejects. */
+        redirect: 'manual',
       });
-    } catch {
-      // Nothing was billed: no reply means no completion.
+    } catch (cause) {
+      /* Nothing was billed: no reply means no completion.
+
+         The cause is logged rather than swallowed. It is never put in the message the phone
+         sees — that would leak internals to a caller — but losing it entirely is what made a
+         deployed-only failure take four deploys to identify: on Cloudflare Workers this catch
+         fires before any request leaves, and the thrown TypeError was the only thing that said
+         so. */
+      console.error('[ai] fetch threw', cause instanceof Error ? `${cause.name}: ${cause.message}` : cause);
       throw new AiError('AI 서버에 연결하지 못했습니다.');
     }
 
@@ -415,6 +336,6 @@ export async function callJson({
       },
     };
   } finally {
-    settle(reserved, spent);
+    await settle(reserved, spent);
   }
 }

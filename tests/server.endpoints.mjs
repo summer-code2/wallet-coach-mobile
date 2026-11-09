@@ -73,8 +73,8 @@ const openingSpend = (await (await fetch(BASE + '/api/ai/status')).json()).spent
 
   const status = await (await fetch(BASE + '/api/ai/status')).json();
   check(
-    'spend ceiling is this project’s approved $0.25, not the original’s $1',
-    status.spendLimitUsd === 0.25,
+    'spend ceiling is this project’s approved $5.00',
+    status.spendLimitUsd === 5.0,
     'got ' + status.spendLimitUsd,
   );
   check('status names a model per role', typeof status.roleModels === 'object' && status.roleModels !== null);

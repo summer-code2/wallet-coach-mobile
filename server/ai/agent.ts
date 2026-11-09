@@ -64,7 +64,7 @@ async function round(
   const bytes = Buffer.byteLength(body, 'utf8');
   if (bytes > 120_000) throw new AiError('AI 요청이 너무 큽니다.');
 
-  const reserved = budget.reserve(worstCaseUsd(config.model, bytes, config.maxOutputTokens));
+  const reserved = await budget.reserve(worstCaseUsd(config.model, bytes, config.maxOutputTokens));
   let spent = 0;
 
   try {
@@ -75,7 +75,13 @@ async function round(
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
         body,
         signal: AbortSignal.timeout(spec.timeoutMs),
-        redirect: 'error',
+        /* 'manual', not 'error'. The intent is the same — never follow a redirect away from
+           the host we meant to call — but Cloudflare Workers does not implement the 'error'
+           mode and throws a TypeError while the Request is still being constructed, before
+           anything is sent. That is what made every model call on the deployed server fail in
+           a tenth of a second and fall back to the rule-based turn, while the same code worked
+           locally on Node. With 'manual' a redirect comes back as a 3xx the caller rejects. */
+        redirect: 'manual',
       });
     } catch {
       throw new AiError('AI 서버에 연결하지 못했습니다.');
@@ -117,7 +123,7 @@ async function round(
       requestId: requestId && /^[\w-]{1,128}$/.test(requestId) ? requestId : null,
     };
   } finally {
-    budget.settle(reserved, spent);
+    await budget.settle(reserved, spent);
   }
 }
 
@@ -141,7 +147,7 @@ export async function callAgent({
   facts: Facts;
   schema?: Record<string, unknown>;
 }): Promise<AgentResult> {
-  if (!getAiStatus().ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
+  if (!(await getAiStatus()).ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
 
   const config = jobConfig(job);
   const spec = specOf(config.model);

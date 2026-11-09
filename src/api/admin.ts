@@ -1,4 +1,4 @@
-import { API_BASE_URL, ApiError } from '@/api/client';
+import { API_BASE_LABEL, API_BASE_URL, ApiError } from '@/api/client';
 import type { Role } from '@/domain/agents/types';
 
 /**
@@ -23,7 +23,7 @@ async function get<T>(path: string): Promise<T> {
     throw new ApiError(
       cause instanceof Error && cause.name === 'AbortError'
         ? '서버가 응답하지 않습니다.'
-        : `서버에 연결하지 못했습니다. (${API_BASE_URL})`,
+        : `서버에 연결하지 못했습니다. (${API_BASE_LABEL})`,
     );
   } finally {
     clearTimeout(timer);
