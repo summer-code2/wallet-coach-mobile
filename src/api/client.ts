@@ -188,7 +188,16 @@ export const fetchVisionQuote = () => request<VisionQuote>('/api/vision/quote', 
  */
 const VISION_TIMEOUT_MS = 50_000;
 
-export const postVisionSlice = (slice: { base64: string; sourceImage: number }) =>
+/**
+ * What the screenshots are of.
+ *
+ * 'statement' is a card company's 이용내역 screen; 'messages' is the phone's own message list,
+ * where the card approval texts already are. The second exists because the first asks someone to
+ * sign in to their card app before they have decided to trust this one.
+ */
+export type VisionSource = 'statement' | 'messages';
+
+export const postVisionSlice = (slice: { base64: string; sourceImage: number; source?: VisionSource }) =>
   request<{ rows: VisionRow[]; sourceImage: number }>(
     '/api/vision/read',
     { method: 'POST', body: JSON.stringify(slice) },

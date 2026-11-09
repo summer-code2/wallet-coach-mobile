@@ -38,12 +38,26 @@ const IMAGE_TOKEN_CEILING = 2_500;
  * code from rows they confirmed.
  */
 
+/**
+ * What the picture is of.
+ *
+ * Two quite different things can be photographed to the same end. A card company's 이용내역
+ * screen is a table, and reading it is a transcription problem. A phone's message list is prose:
+ * one approval per text, the merchant usually last, a running 누적 total that is not a purchase,
+ * and — crucially — other people's messages in between. Telling the model which it is looking at
+ * costs one word and saves it from guessing; the failure mode of a single merged prompt is that
+ * it reads "누적 1,284,000원" as a transaction, which is wrong by a factor of a hundred.
+ */
+export type VisionSource = 'statement' | 'messages';
+
 /** One prepared slice: already downscaled and cut on the device. */
 export type VisionSlice = {
   /** Base64 JPEG, no data: prefix. */
   base64: string;
   /** Which picked image this came from, so a row can be traced back to it. */
   sourceImage: number;
+  /** Defaults to the statement screen, which is what every caller sent before this existed. */
+  source?: VisionSource;
 };
 
 export type VisionRow = {
@@ -57,7 +71,33 @@ export type VisionRow = {
   confidence: number;
 };
 
-const SYSTEM = [
+/**
+ * Reading a screenshot of the phone's own message list.
+ *
+ * This exists because the statement path asks too much. To use it someone has to open their card
+ * company's app, sign in, find 이용내역, set a period and capture it — and almost nobody will do
+ * that for an app they have not decided to trust yet. The approval texts are already on the
+ * phone, for every card at once, behind no login: open 메시지, search 승인, screenshot.
+ *
+ * What makes it a different prompt rather than a longer one is the 누적 line. Korean approval
+ * texts often carry a running monthly total, and a model reading them as a table will happily
+ * file 누적 1,284,000원 as a purchase. The other two traps are cancellations, which must come
+ * back negative, and the fact that a message list contains messages from everyone else too.
+ */
+const SYSTEM_MESSAGES = [
+  '당신은 한국 휴대폰 문자함 캡처에서 카드 승인 문자만 골라 표로 옮기는 도구입니다.',
+  '카드 승인·취소 문자만 옮기세요. 광고, 인증번호, 택배, 은행 입출금 알림, 개인 대화는 전부 무시합니다.',
+  '문자 하나가 결제 하나입니다. kind는 언제나 transaction으로 두세요.',
+  '중요: "누적", "총", "잔액", "한도" 뒤에 오는 금액은 결제 금액이 아닙니다. 절대 amount에 넣지 마세요. 승인된 결제 금액만 씁니다.',
+  '"취소", "승인취소", "환불" 문자는 amount를 음수로 적으세요.',
+  '가맹점명은 보통 문자 끝에 옵니다. 카드사 이름(신한카드, 국민카드 등)은 가맹점이 아닙니다.',
+  '날짜가 11/09처럼 연도 없이 나오면 0000-11-09로 적으세요. 시각이 있으면 HH:MM으로 넣고, 없으면 null로 둡니다.',
+  '할부 개월수(일시불, 3개월 등)는 label에 넣고 금액에서는 빼지 마세요.',
+  '카드번호·계좌번호·생년월일·이름은 어떤 필드에도 넣지 마세요. 홍*동 같은 마스킹된 이름도 넣지 않습니다.',
+  '잘려서 금액이나 날짜가 반쯤 보이는 문자는 confidence를 0.4 아래로 두세요.',
+].join('\n');
+
+const SYSTEM_STATEMENT = [
   '당신은 한국 카드사 앱의 이용내역 화면 캡처를 읽어 표로 옮기는 도구입니다.',
   '보이는 것만 옮깁니다. 가려졌거나 잘린 값은 추측하지 말고 null로 두고 confidence를 낮추세요.',
   '개별 결제, 카테고리 합계, 월 합계는 생김새가 비슷합니다. kind로 반드시 구분하세요.',
@@ -66,6 +106,17 @@ const SYSTEM = [
   '날짜 줄에 연도가 없으면 화면 맨 위의 기간·월 표기에서 연도를 찾아 붙이세요. 어디에도 없으면 연도를 0000으로 두세요.',
   '이미지 위쪽과 아래쪽이 잘려 있을 수 있습니다. 반쯤 보이는 줄은 confidence를 0.4 아래로 두세요.',
 ].join('\n');
+
+const SYSTEM: Record<VisionSource, string> = {
+  statement: SYSTEM_STATEMENT,
+  messages: SYSTEM_MESSAGES,
+};
+
+/** What to tell the model to do with the picture, which differs with what the picture is. */
+const INSTRUCTION: Record<VisionSource, string> = {
+  statement: '이 캡처에 보이는 줄을 위에서 아래 순서로 옮겨 적으세요.',
+  messages: '이 문자함 캡처에서 카드 승인·취소 문자만 골라, 위에서 아래 순서로 옮겨 적으세요.',
+};
 
 /**
  * Digits that look like an identifier rather than money.
@@ -140,11 +191,11 @@ export async function readSlice(slice: VisionSlice): Promise<{ rows: VisionRow[]
   const request: Record<string, unknown> = {
     model: spec.id,
     messages: [
-      { role: 'system', content: SYSTEM },
+      { role: 'system', content: SYSTEM[slice.source ?? 'statement'] },
       {
         role: 'user',
         content: [
-          { type: 'text', text: '이 캡처에 보이는 줄을 위에서 아래 순서로 옮겨 적으세요.' },
+          { type: 'text', text: INSTRUCTION[slice.source ?? 'statement'] },
           {
             type: 'image_url',
             /* `detail: 'high'` is the whole point: on `low` the image is reduced to a single

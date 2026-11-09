@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { extractCloud, type CloudProgress } from '@/ocr/cloud';
+import type { VisionSource } from '@/api/client';
 import { extractMock } from '@/ocr/mock';
 import { reconcile } from '@/ocr/reconcile';
 import type { Extraction, ExtractedRow, Reconciled } from '@/ocr/types';
@@ -17,6 +18,8 @@ import type { PickedImage } from '@/native/images';
 export type ImportState = {
   images: PickedImage[];
   issuerName: string;
+  /** Whether these are statement screens or the phone's message list. */
+  source: VisionSource;
   extraction: Extraction | null;
   /** The reconciler's view of the rows, recomputed whenever the user edits one. */
   result: Reconciled | null;
@@ -27,7 +30,7 @@ export type ImportState = {
 };
 
 type ImportApi = ImportState & {
-  beginImages: (images: PickedImage[], issuerName: string) => void;
+  beginImages: (images: PickedImage[], issuerName: string, source?: VisionSource) => void;
   /**
    * Runs the extractor over the picked images. Safe to call once per entry into `reading`.
    *
@@ -45,6 +48,7 @@ type ImportApi = ImportState & {
 const empty: ImportState = {
   images: [],
   issuerName: '',
+  source: 'statement',
   extraction: null,
   result: null,
   busy: false,
@@ -57,9 +61,12 @@ const Ctx = createContext<ImportApi | null>(null);
 export function ImportProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ImportState>(empty);
 
-  const beginImages = useCallback((images: PickedImage[], issuerName: string) => {
-    setState({ ...empty, images, issuerName });
-  }, []);
+  const beginImages = useCallback(
+    (images: PickedImage[], issuerName: string, source: VisionSource = 'statement') => {
+      setState({ ...empty, images, issuerName, source });
+    },
+    [],
+  );
 
   /**
    * Extraction.
@@ -76,7 +83,11 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       setState((current) => ({ ...current, busy: true, error: '', progress: null }));
       try {
         const extraction = send
-          ? await extractCloud(state.images, (progress) => setState((current) => ({ ...current, progress })))
+          ? await extractCloud(
+              state.images,
+              (progress) => setState((current) => ({ ...current, progress })),
+              state.source,
+            )
           : await extractMock(state.images.map((image) => ({ name: image.name })));
         setState((current) => ({
           ...current,

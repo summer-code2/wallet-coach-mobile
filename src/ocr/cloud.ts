@@ -1,4 +1,4 @@
-import { postVisionSlice, type VisionRow } from '@/api/client';
+import { postVisionSlice, type VisionRow, type VisionSource } from '@/api/client';
 import { sliceImages, type Slice } from './slice';
 import { resolveYears } from './years';
 import type { Extraction, ExtractedRow, RowKind } from './types';
@@ -77,6 +77,8 @@ export class CloudExtractError extends Error {}
 export async function extractCloud(
   images: PickedImage[],
   onProgress?: (progress: CloudProgress) => void,
+  /** Which prompt the server should read these with — see `VisionSource`. */
+  source: VisionSource = 'statement',
 ): Promise<Extraction> {
   let slices: Slice[];
   try {
@@ -110,7 +112,7 @@ export async function extractCloud(
     const settled = await Promise.all(
       batch.map(async (slice) => {
         try {
-          const answer = await postVisionSlice(slice);
+          const answer = await postVisionSlice({ ...slice, source });
           return { ok: true as const, slice, rows: answer.rows };
         } catch (cause) {
           return { ok: false as const, message: cause instanceof Error ? cause.message : '알 수 없는 오류' };

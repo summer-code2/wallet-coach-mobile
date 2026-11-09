@@ -1,5 +1,5 @@
 import { AiError, getAiStatus } from './ai/provider';
-import { readSlice, sliceCostUsd, type VisionSlice } from './ai/vision';
+import { readSlice, sliceCostUsd, type VisionSlice, type VisionSource } from './ai/vision';
 import { AssistError, runAssist } from './ai/assist';
 import { runTurn } from './agents/run';
 import { InputError } from '../src/domain/agents/sanitize';
@@ -135,9 +135,13 @@ export async function visionRead(request: Request): Promise<Response> {
     return json(400, { error: '이미지 형식이 올바르지 않습니다.' });
   }
   const sourceImage = Number.isInteger(slice.sourceImage) ? Number(slice.sourceImage) : 0;
+  /* An unknown value falls back to the statement prompt rather than being refused: a client
+     one version ahead must not break the import, and the statement prompt is the safe default
+     in the sense that it under-reads a message list rather than inventing rows from it. */
+  const source: VisionSource = slice.source === 'messages' ? 'messages' : 'statement';
 
   try {
-    const { rows, meta } = await readSlice({ base64: slice.base64, sourceImage });
+    const { rows, meta } = await readSlice({ base64: slice.base64, sourceImage, source });
     return json(200, { rows, meta, sourceImage });
   } catch (error) {
     if (error instanceof AiError) return json(502, { error: error.message });

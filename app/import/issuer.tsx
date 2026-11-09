@@ -33,8 +33,30 @@ export default function IssuerRoute() {
         contentContainerStyle={{ padding: GUTTER, paddingBottom: space.section, gap: space.xl }}
         showsVerticalScrollIndicator={false}
       >
+        {/*
+          Put first, deliberately, and not inside the list.
+
+          Everything below this asks the reader to go and sign in somewhere. This does not: the
+          approval texts are already on their phone, for every card at once, behind no password.
+          It is the shortest path that exists to a real statement, so it goes above the nine
+          longer ones rather than at the bottom as an alternative nobody scrolls to.
+        */}
+        <ListGroup label="가장 빠른 방법">
+          <Row
+            icon="chat"
+            title="카드 승인 문자로 가져오기"
+            detail="카드사 앱도, 로그인도, 다운로드도 없어요"
+            onPress={() =>
+              router.push({
+                pathname: '/import/guide',
+                params: { source: 'messages', ...(mode ? { mode } : {}) },
+              })
+            }
+          />
+        </ListGroup>
+
         <Txt variant="read" tone="muted">
-          고르시면 그 카드사에 맞는 캡처 방법을 알려드려요.
+          카드사 화면을 직접 캡처하시려면, 고르시면 그 카드사에 맞는 방법을 알려드려요.
         </Txt>
 
         <ListGroup>
