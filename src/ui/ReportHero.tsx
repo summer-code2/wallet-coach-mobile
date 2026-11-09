@@ -22,14 +22,42 @@ import { color, radius, space } from '@/theme/tokens';
  * wrote. The count on the left comes from the observed pattern, so when the statement cannot
  * support it the strip is simply not drawn rather than filled with an estimate.
  */
-export function ReportHero({ plan, pattern }: { plan: Plan; pattern?: CategoryPattern }) {
+export function ReportHero({
+  plan,
+  pattern,
+  periodDays,
+}: {
+  plan: Plan;
+  pattern?: CategoryPattern;
+  /** Days the statement covers — what "주 몇 회" is measured against. */
+  periodDays: number;
+}) {
   const unit = cadenceLabel(plan.cadence);
 
   /* Observed occurrences at the plan's own cadence. `count` is the whole period, so a weekly
      plan has to be compared against a weekly rate rather than against the month. */
+  /*
+    How often this actually happens, per week of the statement.
+
+    This divided by `activeDays` — the number of distinct days the category appeared on — which
+    answers a different question entirely: "when you do buy coffee, how many a day?" For a
+    category bought once a day on twelve separate days that is 12/12 × 7 = 7, and the strip read
+    "지금 주 7회" to someone who bought twelve coffees in a month. Beside a plan that says 주 1회
+    it was not just wrong, it was visibly inconsistent with the line under it.
+
+    Dividing by the period's own length is the figure the sentence promises. Rounded to a whole
+    number once it is above one, because "주 2.8회" is a measurement and what belongs here is
+    something a person can picture.
+  */
+  const perWeek =
+    pattern && periodDays > 0 ? (pattern.count / periodDays) * 7 : undefined;
   const observed =
-    pattern && plan.cadence === 'week'
-      ? Math.round((pattern.count / Math.max(1, pattern.activeDays)) * 7 * 10) / 10
+    plan.cadence === 'week'
+      ? perWeek === undefined
+        ? undefined
+        : perWeek >= 1
+          ? Math.round(perWeek)
+          : Math.round(perWeek * 10) / 10
       : pattern?.count;
   const after = observed !== undefined ? Math.max(0, Math.round((observed - plan.frequency) * 10) / 10) : undefined;
   const showStrip = observed !== undefined && observed > plan.frequency;

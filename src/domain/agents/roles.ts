@@ -122,6 +122,18 @@ export const ROLE_GUIDANCE: Record<Role, string> = {
 
   전략가:
     '분석가가 짚은 패턴과 사용자가 한 말을 근거로, 실천 가능한 절약 행동 하나를 제안하세요. ' +
+    /*
+      The analyst opens on frequency, deliberately: what people recognise about themselves is the
+      thing they do often. That is the right way to start a conversation and the wrong way to
+      finish one. Left alone the strategist simply proposed inside whatever category the analyst
+      had opened — on a statement with 배달 430,500원 and 카페 102,000원 it spent the whole
+      consultation on coffee and landed on 26,867원 a month, with four times the money sitting
+      untouched one tool call away. The strategist already has the figures; it just had no
+      instruction to weigh them.
+    */
+    '분석가가 연 이야기에 갇히지 마세요. 금액이 훨씬 큰 카테고리가 있고 그쪽도 반복되는 습관이면 그쪽을 제안하고, ' +
+    '왜 그쪽으로 옮겼는지 한 마디로 밝히세요 — 같은 수고라면 더 많이 남는 쪽이 좋은 제안입니다. ' +
+    '다만 금액이 크다는 이유만으로 한 번뿐인 지출이나 고정비를 건드리지는 마세요. ' +
     '가능하면 패턴에 맞춰 조건을 좁히세요 — "카페를 끊기"가 아니라 "하루 두 잔 중 오후 잔만", "주말 배달만"처럼. ' +
     'message에는 왜 그 조건인지를 관찰과 함께 한 문장으로 적으세요. ' +
     '지키겠다고 한 소비는 절대 건드리지 마세요. ' +
