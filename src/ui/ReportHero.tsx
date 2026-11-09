@@ -64,24 +64,27 @@ export function ReportHero({
 
   return (
     <View style={{ gap: space.base }}>
-      <View
-        style={{
-          backgroundColor: color.pineSoft,
-          borderRadius: radius.xl,
-          paddingHorizontal: space.lg,
-          paddingVertical: space.xl,
-          gap: space.xs,
-        }}
-      >
-        <Txt variant="micro" tone="pine">
-          이대로 하면 한 달에
-        </Txt>
-        <Num variant="hero" tone="pine" numberOfLines={1} adjustsFontSizeToFit>
-          {won(plan.savings.monthly)}
-        </Num>
-        <Num variant="callout" tone="muted">
-          1년이면 {won(plan.savings.annual)} · {plan.category}에서
-        </Num>
+      {/*
+        No tile.
+
+        A tinted rectangle around the money made it the loudest object on a page whose actual
+        subject is the sentence above it, and gave a figure that is explicitly an estimate the
+        visual weight of a fact. On the canvas, with a rule the colour of money beside it, the
+        number is still the biggest thing on the screen — it just stops outranking the finding.
+      */}
+      <View style={{ flexDirection: 'row', gap: space.base }}>
+        <View style={{ width: 3, borderRadius: 2, backgroundColor: color.pine }} />
+        <View style={{ flex: 1, gap: space.hair }}>
+          <Txt variant="label" tone="muted">
+            이대로 하면 한 달에
+          </Txt>
+          <Num variant="hero" tone="pine" numberOfLines={1} adjustsFontSizeToFit>
+            {won(plan.savings.monthly)}
+          </Num>
+          <Num variant="callout" tone="muted">
+            1년이면 {won(plan.savings.annual)}, {plan.category}에서
+          </Num>
+        </View>
       </View>
 
       {showStrip ? (

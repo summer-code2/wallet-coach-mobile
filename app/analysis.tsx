@@ -135,20 +135,21 @@ export default function AnalysisRoute() {
           <Notice
             tone="amber"
             glyph="🧪"
-            title="예시 내역으로 보고 있어요"
-            detail="실제 소비가 아니라 둘러보시라고 만들어 둔 한 달치입니다. 코칭까지 그대로 돌아가요."
-            action={
-              <Button
-                label="내 내역 가져오기"
-                kind="secondary"
-                onPress={() => router.push('/import/issuer')}
-              />
-            }
+            title="예시 내역이에요. 실제 소비가 아닙니다"
+            detail="코칭까지 그대로 돌아갑니다. 내 내역은 아래 코치와 상담을 거친 뒤 올려도 돼요."
           />
         ) : null}
 
-        {/* 1 — how much. One figure, nothing competing with it. */}
-        <Panel>
+        {/*
+          1 — how much. One figure, nothing competing with it.
+
+          Not in a panel. Every block on this screen was a white rectangle of the same radius on
+          the same grey, which is a layout that ranks nothing: the month's total and a collapsed
+          "거래내역 자세히 보기" row read as siblings. The number the reader opened the screen
+          for now sits on the page itself, and the cards below it become what they always should
+          have been — the supporting evidence, grouped.
+        */}
+        <View>
           <Figure
             lead
             label="이 기간에 쓴 돈"
@@ -176,10 +177,25 @@ export default function AnalysisRoute() {
                 hint={'실수령 ' + won(summary.income.monthlyIncome) + ' 기준'}
               />
             ) : (
-              <Figure label="한 달로 환산" value={won(summary.monthlyPace)} hint="월 실수령액을 넣으면 비율도 계산해요" />
+              /* "한 달로 환산" beside a 30-day statement printed the total a second time,
+                 which reads as a layout that did not notice. When the period already is a
+                 month the useful second figure is the daily pace. */
+              <Figure
+                label={period && period.days !== 30 ? '한 달로 환산' : '하루 평균'}
+                value={won(
+                  period && period.days !== 30
+                    ? summary.monthlyPace
+                    : Math.round(summary.netTotal / Math.max(1, summary.periodDays)),
+                )}
+                hint={
+                  period && period.days !== 30
+                    ? '월 실수령액을 넣으면 비율도 계산해요'
+                    : `${summary.periodDays}일 기준 · 월 실수령액을 넣으면 비율도 계산해요`
+                }
+              />
             )}
           </FigureRow>
-        </Panel>
+        </View>
 
         {/*
           1½ — who is about to look at this, said before the reader scrolls past the number.

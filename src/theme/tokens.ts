@@ -137,6 +137,15 @@ const nums: TextStyle = { fontVariant: ['tabular-nums'] };
  * loudest thing on the page.
  */
 export const type = {
+  /**
+   * The verdict. One per app, really: the sentence the four roles spent a consultation
+   * arriving at.
+   *
+   * It used to be set at `display` — the same size as the word "기록" at the top of a tab — and
+   * sat above a tinted tile holding the money, so the tile won the page and the finding was
+   * read as a caption to it. This is a diagnosis, and a diagnosis leads.
+   */
+  verdict: { fontSize: 32, lineHeight: 40, fontWeight: '800', letterSpacing: -1.1 } as TextStyle,
   /** One per screen at most: the number the user opened the app to see. */
   hero: { fontSize: 44, lineHeight: 50, fontWeight: '800', letterSpacing: -1.4, ...nums } as TextStyle,
   /** iOS Large Title. The screen's name. */

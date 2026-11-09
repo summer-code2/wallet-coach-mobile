@@ -90,7 +90,7 @@ export default function HomeRoute() {
                   style={{ minHeight: 28, justifyContent: 'center' }}
                 >
                   <Txt variant="label" tone="brand">
-                    전체 보기 ›
+                    전체 보기
                   </Txt>
                 </Pressable>
               </View>

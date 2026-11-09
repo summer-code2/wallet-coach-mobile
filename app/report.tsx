@@ -177,7 +177,7 @@ export default function ReportRoute() {
         */}
         {report ? (
           <View style={{ gap: space.base }}>
-            <Txt variant="display">{report.headline}</Txt>
+            <Txt variant="verdict">{report.headline}</Txt>
             {plan ? <ReportHero plan={plan} pattern={planPattern} periodDays={summary.periodDays} /> : null}
             <FirstStep text={report.firstStep} />
             <Panel>
