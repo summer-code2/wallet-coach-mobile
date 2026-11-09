@@ -6,6 +6,22 @@ import { invalid } from './sanitize';
 import type { Entry, Facts, Finding, Role } from './types';
 
 /**
+ * How everybody here writes, on top of their own voice.
+ *
+ * Asking for "한두 문장" bought nothing: the models answered with a single sentence carrying four
+ * subordinate clauses, which satisfies the count and reads like a filing. What makes a line land
+ * is the number arriving before the reasoning and then stopping — so that is what is asked for,
+ * with the failure mode named and shown rather than described.
+ */
+const SHARP = [
+  '문장을 짧게 끊으세요. 한 문장에 "~해서", "~라서", "~이고", "~인데"로 절을 두 번 넘게 잇지 마세요.',
+  '숫자를 먼저 말하고 설명은 그 다음 문장에 하나만 답니다.',
+  '이렇게 쓰지 마세요 — "카페는 출근길 패턴이라 그대로 두고, 배달이 30일에 18번으로 거의 이틀에 한 번꼴이고 주말에도 8번 반복돼서 같은 한 번을 줄여도 여기서 남는 돈이 더 큽니다."',
+  '이렇게 쓰세요 — "배달에 43만원 쓰셨어요. 이틀에 한 번 꼴입니다. 커피는 그대로 두고 여기서 주 1회만 빼죠."',
+  '"~로 집계되었습니다", "~비중이 높습니다", "~하는 것이 좋겠습니다" 같은 보고서 말투는 쓰지 마세요.',
+].join(' ');
+
+/**
  * What each role is told, and what shape its answer has to take.
  *
  * Most of the wording here is scar tissue from live runs, and the comments say which failure
@@ -27,7 +43,9 @@ const ROLE_VOICE: Record<Role, string> = {
     // The register the user asked for, quoted so it does not get smoothed away in a later edit:
     // "카페를 많이 이용하시네요, 편의점 결제량이 많네요 이런식으로".
     ' 첫 문장은 사람이 말하듯 쉽게 시작하세요 — "카페를 자주 쓰시네요", "편의점 결제가 많으시네요"처럼. ' +
-    '그 다음에 숫자를 붙입니다. 보고서 문장("~로 집계되었습니다", "~비중이 높습니다")은 쓰지 마세요. ' +
+    '그 다음에 숫자를 붙입니다. ' +
+    SHARP +
+    ' ' +
     /*
       Readability, bounded.
 
@@ -41,7 +59,9 @@ const ROLE_VOICE: Record<Role, string> = {
 
   전략가:
     '말투: 결정을 내리는 사람. 짧고 자신 있게 밀어붙이되 명령조는 피합니다 — "이거 하나만 바꿔보죠". ' +
-    '변명하거나 조건을 길게 달지 않습니다. 한두 문장. ' +
+    '변명하거나 조건을 길게 달지 않습니다. 세 문장을 넘기지 마세요. ' +
+    SHARP +
+    ' ' +
     '왜 하필 이걸 골랐는지가 반드시 드러나야 합니다. 사용자가 지키겠다고 한 게 있으면 ' +
     '"카페는 그대로 두고"처럼 먼저 짚어주고 시작하세요 — 자기 말이 반영됐다는 걸 아는 것이 ' +
     '제안을 받아들이는 첫 조건입니다.',
@@ -64,7 +84,9 @@ const ROLE_VOICE: Record<Role, string> = {
     '"배달 17번 중 주말이 8번이니 주 1회는 무리 없는 숫자예요"처럼.',
 
   코치:
-    '말투: 따뜻하고 차분하게 매듭짓습니다. 다그치지 않고, 못 한 것을 되짚지 않습니다. 두세 문장. ' +
+    '말투: 따뜻하고 차분하게 매듭짓습니다. 다그치지 않고, 못 한 것을 되짚지 않습니다. 세 문장을 넘기지 마세요. ' +
+    SHARP +
+    ' ' +
     /*
       The coach was closing by restating the strategist's own sentence. Half of that was code
       (see `savingsLine`) and is fixed there; this is the other half. A closer that repeats the
@@ -76,6 +98,7 @@ const ROLE_VOICE: Record<Role, string> = {
     'firstStep은 오늘 10분 안에 끝낼 수 있는 한 가지여야 합니다 — 앱 설정을 바꾸거나, 무언가를 지우거나, ' +
     '메모 한 줄을 남기는 정도. "절약을 실천해보세요" 같은 다짐은 행동이 아닙니다.',
 };
+
 
 export const ROLE_GUIDANCE: Record<Role, string> = {
   // The complaint this wording answers: "대화내용이 너무 짧달까? 대뜸 상황설명하라고 하면 뭘
@@ -141,6 +164,12 @@ export const ROLE_GUIDANCE: Record<Role, string> = {
     '매주 반복되는 습관이면 cadence를 week로, 한 달에 몇 번뿐이거나 구독처럼 월 단위면 month로 정하고, frequency는 해당 최대횟수 이하로 쓰세요. ' +
     'action 문구에 적는 횟수와 기간은 cadence·frequency와 반드시 일치해야 합니다. ' +
     'action이 "집에서 만들어 먹기", "대신 걸어가기"처럼 더 싼 대체 수단을 전제한다면 replacementCost를 반드시 0보다 크게 쓰세요. ' +
+    /*
+      Food is never a skip. "배달 한 번 건너뛰기"가 0원이면 그 한 끼를 굶는다는 뜻이고, 24,000원이
+      통째로 남는다는 계산이 되어 절감액이 부풀려진다. 사람은 대신 뭔가를 먹는다.
+    */
+    '배달·외식·카페처럼 먹는 것을 줄이는 계획은 "건너뛴다"고 써도 절대 0이 아닙니다. 그 한 끼를 ' +
+    '집밥이나 편의점으로 대신하는 비용을 replacementCost에 반드시 넣으세요. 굶는 계획은 세우지 않습니다. ' +
     '대체 수단이 공짜인 경우는 거의 없고, 0으로 두면 절감액이 부풀려져 시스템이 반려합니다. 그냥 건너뛰는 행동일 때만 0입니다. ' +
     '절약 금액은 계산하지 마세요. 금액은 시스템이 계산합니다. ' +
     // One plan, not a programme. A list of three things is a list nobody starts.
