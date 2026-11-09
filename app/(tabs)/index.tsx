@@ -224,11 +224,20 @@ function EmptyHome() {
 
   return (
     <View style={{ gap: space.xl }}>
+      {/*
+        What this app is, said before anything is asked of anybody.
+
+        It used to open with "내역을 올려주세요" over a camera icon — a request, and one that
+        reads as every other 가계부 ever installed. Someone handed a link has no reason to go
+        and fetch a statement for that. What is actually different here is not the analysis,
+        which토스 and 뱅샐 both do better; it is that the consultation ends in a promise and the
+        next month's upload checks whether it was kept. That is the sentence worth leading with.
+      */}
       <Empty
-        icon="camera"
+        icon="target"
         tone="invite"
-        title="내역을 올려주세요"
-        detail="카드사 앱 이용내역을 캡처해서 고르기만 하면 됩니다."
+        title="이번 달엔 뭘 줄여볼까요"
+        detail="코치 네 명이 상의해서 줄일 곳 한 가지를 정해드려요."
       />
 
       {/* Secondary, not primary: the real statement is still the point, this is the way to find
@@ -251,10 +260,15 @@ function EmptyHome() {
         job is to get a first file uploaded. It lives in 내 정보, where someone looking for it
         would actually go.
       */}
-      <ListGroup label="무엇을 해드리나요">
-        <Row icon="chart" title="어디에 얼마를 썼는지" detail="가맹점과 시간까지 건별로 정리해 드려요" />
-        <Row icon="chat" title="줄일 곳 한 가지" detail="몇 번 줄이면 얼마가 남는지까지 정해 드려요" />
-        <Row icon="lock" title="내역은 이 폰에" detail="사진을 보내야 할 때마다 따로 여쭤봅니다" />
+      {/*
+        Three rows, and nothing else. The middle one is the reason this exists: showing numbers
+        is a crowded market and keeping score is not. The last one answers the question that
+        actually stops people — how much of my life does this want — before they have to ask it.
+      */}
+      <ListGroup label="가계부와 다른 점">
+        <Row icon="chat" title="줄일 곳 한 가지만 정해요" detail="네 명이 상의하고 서로 반박해서 하나만 고릅니다" />
+        <Row icon="target" title="다음 달에 지켰는지 확인해요" detail="숫자만 보여주고 끝나지 않습니다" />
+        <Row icon="lock" title="한 달에 한 번이면 돼요" detail="매일 쓰는 앱이 아니고, 내역은 이 폰에 남습니다" />
       </ListGroup>
     </View>
   );

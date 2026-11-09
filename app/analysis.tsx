@@ -181,6 +181,27 @@ export default function AnalysisRoute() {
           </FigureRow>
         </Panel>
 
+        {/*
+          1½ — who is about to look at this, said before the reader scrolls past the number.
+
+          The four roles were introduced in a panel at the very bottom, immediately above the
+          consent switch, which is the correct place for the consent and the wrong one for the
+          introduction: a first-time visitor decides what this app is somewhere in the first
+          screenful, and everything in that screenful was a figure any 가계부 could have shown
+          them. This is the part no 가계부 does. It is four faces and one line — not a second
+          copy of the panel below, which still carries the names, the jobs and the consent.
+        */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <View style={{ flexDirection: 'row', gap: -space.xs }}>
+            {ROLES.map((role) => (
+              <AgentAvatar key={role} role={role} size={28} />
+            ))}
+          </View>
+          <Txt variant="micro" tone="muted" style={{ flex: 1 }}>
+            네 명이 돌아가며 보고 서로 반박해서, 줄일 곳 한 가지를 정합니다
+          </Txt>
+        </View>
+
         {/* 2 — the work to do, if there is any. Placed before the breakdown it would distort. */}
         {invitesCleanup ? (
           <Notice
