@@ -88,10 +88,23 @@ export default function AnalysisRoute() {
     setProfile({ ...profile, monthlyIncome: digits ? Math.max(0, Number(digits)) : null });
   };
 
-  const startConsult = () => {
-    consult.start();
-    router.push('/consult');
-  };
+  /**
+   * Open the consultation. Do not *start* it.
+   *
+   * This used to call `consult.start()` before navigating, and that one line was the whole
+   * "상담이 안 돌아간다" bug. The consent switch below defaults to off and sits under five
+   * panels, so for almost everybody the opening turn went out with `consent: false` — which the
+   * server correctly answers with a single rule-based 코치 turn and `waitingFor: 'done'`. The
+   * consultation was therefore over before the screen had even mounted.
+   *
+   * Worse, it could not be recovered. The consent gate on that screen calls `start()` when the
+   * user agrees, but `start()` is deliberately once-only (a ref, guarding against the double
+   * taps and double effects that each cost a paid call) — so agreeing did nothing at all, and
+   * the user sat looking at a gate above a finished debate that never happened.
+   *
+   * Starting belongs to the screen that asks the question. Here we only navigate.
+   */
+  const startConsult = () => router.push('/consult');
 
   return (
     <KeyboardScreen>
@@ -107,7 +120,7 @@ export default function AnalysisRoute() {
         right={<LinkButton label="내 데이터" tone="muted" onPress={() => router.push('/privacy')} />}
       />
 
-      <Screen action={<Button label="코치 4명과 상담 시작" full onPress={startConsult} />}>
+      <Screen action={<Button label="코치와 상담 시작하기" full onPress={startConsult} />}>
         {/* 1 — how much. One figure, nothing competing with it. */}
         <Panel>
           <Figure
@@ -272,7 +285,7 @@ export default function AnalysisRoute() {
         <TransactionList transactions={inPeriod} skipped={parsed.skipped} excluded={adjusted.excluded} />
 
         {/* 7 — the decision. */}
-        <Panel title="코치 4명이 함께 봅니다">
+        <Panel title="네 명이 함께 봅니다">
           <View style={{ gap: space.md }}>
             {ROLES.map((role) => (
               <View key={role} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -284,9 +297,12 @@ export default function AnalysisRoute() {
 
           <View style={{ height: space.base }} />
 
+          {/* The label says what is sent and to what end. It used to say "외부 AI에 보내는 데
+              동의합니다", which names the vendor category rather than the act — and left the
+              reader to work out that the thing being bought with it is the consultation. */}
           <SwitchRow
             tone="quiet"
-            title="카테고리 합계를 외부 AI에 보내는 데 동의합니다"
+            title="상담을 위해 카테고리 합계를 보내는 데 동의합니다"
             detail="보냄 · 카테고리 이름·합계·횟수·요일 분포와 대화
 안 보냄 · 가맹점명·카드번호·개별 거래·날짜"
             value={consent}
@@ -322,23 +338,32 @@ export default function AnalysisRoute() {
             </View>
           ) : null}
 
+          {/*
+            What the user can do about it, and nothing more.
+
+            The healthy case used to print "모델 gpt-5-mini · 사용 예산 $0.0042 / $1.00" under the
+            consent switch. Nobody deciding whether to share their spending totals is helped by a
+            model id or by someone else's budget; it is operator telemetry, and it is read on the
+            operator console. The unhealthy cases stay, because they change what the next tap
+            will do — but they say so in the user's terms rather than in the server's.
+          */}
           {aiError ? (
             <View style={{ marginTop: space.md }}>
               <Notice
                 tone="alert"
-                title="코칭 서버에 연결하지 못했어요"
-                detail={aiError + ' 동의해도 규칙 기반으로 계산됩니다.'}
+                title="지금은 상담을 시작할 수 없어요"
+                detail="연결이 되지 않습니다. 동의하셔도 토론 없이 간단한 제안 하나만 나와요."
                 action={<Button label="다시 확인" kind="secondary" onPress={refreshAi} />}
               />
             </View>
           ) : ai && !ai.ready ? (
             <View style={{ marginTop: space.md }}>
-              <Notice tone="alert" title="지금은 AI를 쓸 수 없어요" detail={ai.message + ' 동의해도 규칙 기반으로 계산됩니다.'} />
+              <Notice
+                tone="alert"
+                title="지금은 상담을 시작할 수 없어요"
+                detail="동의하셔도 토론 없이 간단한 제안 하나만 나와요. 잠시 뒤 다시 시도해 주세요."
+              />
             </View>
-          ) : ai && ai.spendLimitUsd !== null && ai.reservedUsd !== null ? (
-            <Num variant="caption" tone="faint" style={{ marginTop: space.md }}>
-              모델 {ai.model} · 사용 예산 ${ai.reservedUsd.toFixed(4)} / ${ai.spendLimitUsd.toFixed(2)}
-            </Num>
           ) : null}
         </Panel>
       </Screen>

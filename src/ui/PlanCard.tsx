@@ -102,7 +102,7 @@ export function SavingsWorking({ plan }: { plan: Plan }) {
         value={'연 ' + won(plan.savings.annual)}
       />
       <Txt variant="caption" tone="faint">
-        이 계산은 코드가 합니다. AI는 어떤 소비를 얼마나 바꿀지만 제안하고, 금액은 만지지 않습니다.
+        이 계산은 앱이 직접 합니다. 코치는 어떤 소비를 얼마나 바꿀지만 제안하고, 금액은 만지지 않습니다.
       </Txt>
     </View>
   );

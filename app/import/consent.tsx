@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Button, LinkButton } from '@/ui/Button';
 import { Notice } from '@/ui/Notice';
 import { Num, Txt } from '@/ui/Text';
@@ -31,6 +31,9 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
  */
 export default function ConsentRoute() {
   const { images, issuerName, reset } = useImport();
+  /* Passed straight through. Consent is identical either way — the same pictures go to the same
+     place — so this screen only has to not drop it on the floor. */
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
   const [quote, setQuote] = useState<VisionQuote | null>(null);
   const [quoteFailed, setQuoteFailed] = useState(false);
 
@@ -53,7 +56,11 @@ export default function ConsentRoute() {
     ? estimateUsd > (quote.remainingUsd ?? 0)
     : false;
 
-  const go = (send: boolean) => router.replace({ pathname: '/import/reading', params: { send: send ? '1' : '0' } });
+  const go = (send: boolean) =>
+    router.replace({
+      pathname: '/import/reading',
+      params: { send: send ? '1' : '0', ...(mode ? { mode } : {}) },
+    });
 
   return (
     <>
@@ -70,13 +77,23 @@ export default function ConsentRoute() {
         showsVerticalScrollIndicator={false}
       >
         <Txt variant="read">
-          사진 속 글자를 읽으려면 <Txt variant="bodyStrong">고르신 사진을 그대로 AI 서버로 보내야 합니다.</Txt> 사진
+          사진 속 글자를 읽으려면 <Txt variant="bodyStrong">고르신 사진을 그대로 서버로 보내야 합니다.</Txt> 사진
           안에 있는 가맹점·금액·날짜가 함께 전송됩니다.
         </Txt>
 
+        {/*
+          What is going, in the units the sender thinks in: photos and pieces.
+
+          There was a third line here — 예상 비용 최대 $0.012, 남은 예산 $0.98 안에서만 씁니다.
+          It was put there so the request would be priced before it was agreed to, which is a
+          sound instinct pointed at the wrong person: the user is not paying it, cannot act on
+          it, and reading someone else's cents on a consent screen is the single clearest tell
+          that this is a developer's build. The ceiling is still enforced — it is simply checked
+          rather than recited, and when it is the thing standing in the way the notice below
+          says so in words.
+        */}
         <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md }}>
           <Line label="보낼 사진" value={`${images.length}장`} />
-          {/* Why a long capture becomes several requests, in one line, where the cost is. */}
           <Line
             label="나눠 보낼 조각"
             value={`${plan.count}조각`}
@@ -85,11 +102,6 @@ export default function ConsentRoute() {
                 ? '긴 캡처는 글자가 뭉개지지 않게 잘라서 보냅니다'
                 : undefined
             }
-          />
-          <Line
-            label="예상 비용"
-            value={estimateUsd !== null ? `최대 $${estimateUsd.toFixed(3)}` : quoteFailed ? '확인 불가' : '확인 중…'}
-            note={quote ? `남은 예산 $${(quote.remainingUsd ?? 0).toFixed(3)} 안에서만 씁니다` : undefined}
           />
         </View>
 
@@ -104,13 +116,25 @@ export default function ConsentRoute() {
         {overBudget ? (
           <Notice
             tone="alert"
-            title="예산이 모자랍니다"
-            detail="남은 예산으로는 이 사진을 다 읽을 수 없어요. 사진을 줄이거나 파일로 가져오세요."
+            title="이번엔 이만큼을 한 번에 읽을 수 없어요"
+            detail="사진 수를 줄여서 나눠 올리시거나, 엑셀·CSV 파일로 가져오세요. 파일은 전송 없이 이 폰에서 바로 읽습니다."
           />
         ) : null}
 
-        {quote && !quote.ready ? (
-          <Notice tone="alert" title="지금은 AI를 쓸 수 없어요" detail="서버 설정이나 예산 한도를 확인해 주세요." />
+        {/* Both halves of "we cannot do this right now" land here. A failed quote used to set a
+            flag that only ever reached the screen as the word 확인 불가 inside the cost line —
+            and with that line gone it would have left the send button quietly disabled with no
+            explanation, which is the worst of the three outcomes. */}
+        {quoteFailed || (quote && !quote.ready) ? (
+          <Notice
+            tone="alert"
+            title="지금은 사진을 읽을 수 없어요"
+            detail={
+              quoteFailed
+                ? '연결이 되지 않습니다. 잠시 뒤 다시 시도하시거나, 엑셀·CSV 파일로 가져오세요.'
+                : '잠시 뒤 다시 시도하시거나, 엑셀·CSV 파일로 가져오세요.'
+            }
+          />
         ) : null}
 
         <View style={{ backgroundColor: color.surface, borderRadius: radius.lg, padding: space.lg, gap: space.sm }}>

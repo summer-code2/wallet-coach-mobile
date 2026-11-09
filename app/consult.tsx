@@ -257,7 +257,7 @@ function ConsentGate({
       <View style={{ gap: space.xs }}>
         <Txt variant="title">네 명이 토론하려면{'\n'}동의가 필요해요</Txt>
         <Txt variant="body" tone="muted">
-          분석가·전략가·검토관·코치가 차례로 이야기하려면 이 기간의 집계를 AI 서버로 보내야 합니다.
+          분석가·전략가·검토관·코치가 차례로 이야기하려면 이 기간의 집계를 상담 서버로 보내야 합니다.
         </Txt>
       </View>
 
@@ -265,15 +265,22 @@ function ConsentGate({
         <Pair yes="카테고리 이름 · 합계 · 횟수 · 요일 분포" no="가맹점 이름 · 개별 거래 · 카드번호 · 날짜별 내역" />
       </View>
 
+      {/* "서버 설정이나 예산 한도를 확인해 주세요" was an instruction to the operator, printed
+          to the user. They have no server and no budget; what they have is a choice between
+          waiting and taking the simple version. */}
       {!ready ? (
-        <Notice tone="alert" title="지금은 AI를 쓸 수 없어요" detail="서버 설정이나 예산 한도를 확인해 주세요." />
+        <Notice
+          tone="alert"
+          title="지금은 토론을 시작할 수 없어요"
+          detail="잠시 뒤 다시 시도하시거나, 아래에서 간단한 제안만 받아보세요."
+        />
       ) : null}
 
       <View style={{ gap: space.sm }}>
         <Button label="동의하고 토론 시작" full disabled={!ready} onPress={onAgree} />
         <Button label="동의 없이 간단한 제안만 받기" kind="secondary" full onPress={onDecline} />
         <Txt variant="caption" tone="faint">
-          동의하지 않으면 토론 없이 규칙으로 계산한 제안 하나만 나옵니다.
+          동의하지 않으면 토론 없이 이 폰에서 계산한 제안 하나만 나옵니다.
         </Txt>
       </View>
     </View>
@@ -422,7 +429,10 @@ function AgentTurn({
             <Tag text="반려" tone="clay" glyph="↩" />
           )
         ) : null}
-        {entry.fallbackReason ? <Tag text="규칙 기반" tone="clay" /> : null}
+        {/* The turn still says it was not the coach talking; it just no longer says it in the
+            vocabulary of the thing that failed. What the reader needs is that this one is
+            weaker than the others, and why — the reason prints below the message. */}
+        {entry.fallbackReason ? <Tag text="간단 계산" tone="clay" /> : null}
       </View>
 
       {/*
@@ -498,7 +508,7 @@ function AgentTurn({
       ) : null}
 
       {/* A correction the system had to make to this coach's own output is shown, not hidden. */}
-      {entry.note ? <Notice tone="alert" title="시스템 메모" detail={entry.note} /> : null}
+      {entry.note ? <Notice tone="alert" title="자동으로 바로잡은 부분" detail={entry.note} /> : null}
       {entry.fallbackReason ? (
         <Txt variant="caption" tone="muted">
           {entry.fallbackReason}

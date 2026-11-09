@@ -1,7 +1,8 @@
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '@/ui/Icon';
 import { Num, Txt } from '@/ui/Text';
-import { color, radius, space, TOUCH } from '@/theme/tokens';
+import { color, GUTTER, radius, space, TOUCH } from '@/theme/tokens';
 
 /**
  * The top of every screen: where you are, how to get back, and how far along you are.
@@ -48,7 +49,9 @@ export function TopBar({
     <View
       style={{
         paddingTop: insets.top + space.sm,
-        paddingHorizontal: space.base,
+        /* The same gutter the content below uses, so a screen's title sits on the same vertical
+           line as its first paragraph instead of 4pt inside it. */
+        paddingHorizontal: GUTTER,
         paddingBottom: space.md,
         backgroundColor: color.canvas,
         borderBottomWidth: 1,
@@ -66,16 +69,17 @@ export function TopBar({
             style={({ pressed }) => ({
               width: 36,
               height: 36,
-              marginLeft: -6,
+              marginLeft: -8,
               borderRadius: radius.pill,
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: pressed ? color.sunken : 'transparent',
             })}
           >
-            <Txt variant="title" tone="muted">
-              ‹
-            </Txt>
+            {/* The icon set, not a ‹ character. The glyph's size and weight came from whatever
+                font the OS resolved for it, so the back arrow was the one control in the app
+                that did not match the chevrons two rows below it. */}
+            <Icon name="chevronLeft" size={22} tint={color.inkMuted} strokeWidth={2.2} />
           </Pressable>
         ) : null}
 

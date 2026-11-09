@@ -35,12 +35,19 @@ export function ListGroup({
         </Txt>
       ) : null}
 
+      {/*
+        Borderless, like `Panel`.
+
+        A group used to draw a hairline around itself. On the grey ground that line is drawing a
+        boundary the lightness step has already drawn — so a screen with three groups carried
+        three redundant outlines, and 홈 and 내 정보 read as a stack of framed boxes while every
+        `Panel` beside them read as a surface. One of the two had to be wrong; the token file
+        says which, and it says it about this exact case.
+      */}
       <View
         style={{
           backgroundColor: color.surface,
           borderRadius: radius.lg,
-          borderWidth: 1,
-          borderColor: color.hairline,
           overflow: 'hidden',
         }}
       >

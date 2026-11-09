@@ -20,7 +20,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * finished — which is precisely what happened on device.
  */
 
-const KEY = 'wallet-coach-mobile/onboarded/v1';
+/*
+  Versioned, and the version is part of the contract.
+
+  Bumping it re-introduces the app to everyone who already has it installed, which is the only
+  way to show a rewritten introduction to people who dismissed the old one. It is not free -- a
+  returning user is sent through cards they did not ask for -- so it moves only when the
+  introduction itself changes materially. v2: the four-card rewrite.
+*/
+const KEY = 'wallet-coach-mobile/onboarded/v2';
 
 export type FirstRun = {
   /** `null` while the answer is still being read — the splash holds until it is known. */

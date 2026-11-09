@@ -99,7 +99,7 @@ export function CollaborationTrail({ entries }: { entries: Entry[] }) {
 
               {entry.note ? (
                 <Txt variant="caption" tone="clay">
-                  시스템 메모 · {entry.note}
+                  자동으로 바로잡음 · {entry.note}
                 </Txt>
               ) : null}
 
@@ -114,7 +114,7 @@ export function CollaborationTrail({ entries }: { entries: Entry[] }) {
               */}
               {!entry.meta && entry.fallbackReason ? (
                 <Txt variant="micro" tone="faint">
-                  규칙 기반 · 모델 호출 없음
+                  코치 없이 이 폰에서 계산한 발언
                 </Txt>
               ) : null}
             </View>

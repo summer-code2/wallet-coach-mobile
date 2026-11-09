@@ -318,10 +318,15 @@ export default function ReportRoute() {
         {/* The evidence, available but no longer the report itself. */}
         <Disclosure summary="상담 전체 기록" count={agentEntries(entries).length}>
           <CollaborationTrail entries={entries} />
+          {/* The claims here are load-bearing and all three stay: whether the coaches actually
+              spoke, whether any turn fell back, and that no figure in this report was written
+              by a coach. Only the vocabulary changed — "모델 호출", "규칙 기반 전환" is the
+              shape of the machinery, and this line is read by someone checking whether to
+              believe their own coaching. */}
           <Txt variant="caption" tone="faint" style={{ marginTop: space.base }}>
-            {usedAi ? '위 발언은 실제 모델 호출 결과입니다.' : '이번 상담에서는 모델을 호출하지 않았습니다.'}
-            {ruleBased ? ' 일부 단계는 규칙 기반으로 전환되었고, 해당 발언에 사유가 표시되어 있습니다.' : ''}
-            {' 금액은 모두 코드가 계산했습니다 — 모델이 반환한 금액은 사용하지 않습니다.'}
+            {usedAi ? '위 발언은 네 코치가 실제로 주고받은 내용입니다.' : '이번 상담은 코치 없이 이 폰에서 계산했습니다.'}
+            {ruleBased ? ' 일부 발언은 코치 없이 계산한 것이고, 해당 발언에 사유를 적어두었습니다.' : ''}
+            {' 금액은 전부 이 앱이 직접 계산했습니다 — 코치가 말한 금액을 그대로 쓰지 않습니다.'}
           </Txt>
         </Disclosure>
       </Screen>

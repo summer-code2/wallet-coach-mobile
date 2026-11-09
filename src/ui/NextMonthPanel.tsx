@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { router } from 'expo-router';
 import { Button } from '@/ui/Button';
 import { Tag } from '@/ui/Figure';
 import { Notice } from '@/ui/Notice';
@@ -11,6 +12,7 @@ import { comparePeriods, evaluatePlan, type Plan, type PlanOutcome } from '@/dom
 import { analyzeTransactions, type Analysis } from '@/domain/transactions';
 import { PickError, pickStatements } from '@/native/files';
 import { rememberOutcome } from '@/native/coach-memory';
+import { useSession } from '@/state/session';
 import { space } from '@/theme/tokens';
 
 /**
@@ -40,12 +42,41 @@ export function NextMonthPanel({
   /** Called after an outcome has been written, so the privacy screen's counts stay honest. */
   onRecorded?: () => void;
 }) {
-  const [after, setAfter] = useState<Analysis | null>(null);
-  const [names, setNames] = useState<string[]>([]);
+  /* The result lives in the session, not here: the photo route leaves this screen for the import
+     modal, and anything held in local state would be gone by the time the user came back. */
+  const { comparison, setComparison } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const load = async () => {
+  const after = comparison?.analysis ?? null;
+  const names = comparison?.files ?? [];
+
+  /*
+    The one place a promise meets a measurement.
+
+    Recorded against the plan it was made for, so the next consultation opens knowing whether the
+    last one worked — the difference between coaching and a monthly horoscope. It runs from an
+    effect rather than from the file picker now that a comparison can also arrive from the photo
+    flow, which finishes on a different screen entirely. The ref keeps a re-render from writing
+    the same outcome twice.
+  */
+  const recorded = useRef<Analysis | null>(null);
+  useEffect(() => {
+    if (!after || !plan || recorded.current === after) return;
+    recorded.current = after;
+    const row = comparePeriods(before, after, [plan]).find((item) => item.category === plan.category);
+    const verdict = row ? evaluatePlan(row) : null;
+    if (row && verdict) void rememberOutcome(plan.category, row.actualReduction, verdict).then(onRecorded);
+  }, [after, plan, before, onRecorded]);
+
+  /** Route 1 — a screenshot. Reuses the import flow so the consent screen is never duplicated. */
+  const loadPhotos = () => {
+    setError('');
+    router.push({ pathname: '/import/issuer', params: { mode: 'compare' } });
+  };
+
+  /** Route 2 — a spreadsheet, read on the device. No transmission, so no consent screen. */
+  const loadFile = async () => {
     setBusy(true);
     setError('');
     try {
@@ -63,25 +94,12 @@ export function NextMonthPanel({
         );
       }
       const merged = mergeResults(ok);
-      const analysis = analyzeTransactions(merged.transactions);
-      setAfter(analysis);
-      setNames(merged.files);
-
-      /*
-        The one place a promise meets a measurement. Recorded against the plan it was made for so
-        the next consultation opens knowing whether the last one worked — which is the difference
-        between coaching and a monthly horoscope.
-      */
-      if (plan) {
-        const row = comparePeriods(before, analysis, [plan]).find((item) => item.category === plan.category);
-        const verdict = row ? evaluatePlan(row) : null;
-        if (row && verdict) void rememberOutcome(plan.category, row.actualReduction, verdict).then(onRecorded);
-      }
+      setComparison({ analysis: analyzeTransactions(merged.transactions), files: merged.files });
     } catch (cause) {
       setError(
         cause instanceof ParseError || cause instanceof PickError ? cause.message : '파일을 읽지 못했습니다.',
       );
-      setAfter(null);
+      setComparison(null);
     } finally {
       setBusy(false);
     }
@@ -99,13 +117,32 @@ export function NextMonthPanel({
         드려요. 위의 예상 절감액과는 별개입니다.
       </Txt>
 
-      <View style={{ marginTop: space.md, alignSelf: 'flex-start' }}>
+      {/*
+        Two routes, the photo first.
+
+        It used to be the spreadsheet and only the spreadsheet, which asked someone to find a
+        desktop and a card-company login before the app would tell them whether last month's plan
+        worked — at exactly the moment they were most likely to just close it. The photo is the
+        one you can do from the sofa, so it leads; the file stays underneath because it reads a
+        four-hundred-row month in one go and transmits nothing.
+      */}
+      <View style={{ marginTop: space.base, gap: space.sm }}>
         <Button
-          label={busy ? '읽는 중…' : after ? '다른 파일로 다시' : '다음 달 파일 올리기'}
-          kind="secondary"
-          busy={busy}
-          onPress={() => void load()}
+          label={after ? '사진으로 다시 올리기' : '사진으로 올리기'}
+          full
+          disabled={busy}
+          onPress={loadPhotos}
         />
+        <Button
+          label={busy ? '읽는 중…' : after ? '파일로 다시 올리기' : '엑셀·CSV 파일로 올리기'}
+          kind="secondary"
+          full
+          busy={busy}
+          onPress={() => void loadFile()}
+        />
+        <Txt variant="caption" tone="faint">
+          사진은 글자를 읽으려고 서버로 보냅니다. 보내기 전에 한 번 더 여쭤봐요. 파일은 이 폰에서만 읽어요.
+        </Txt>
       </View>
 
       {error ? (

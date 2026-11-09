@@ -136,13 +136,13 @@ export function ProgressSheet({
       {usedFallback ? (
         <Notice
           tone="alert"
-          title="규칙 기반으로 계산한 발언이 있습니다"
-          detail="해당 발언에 사유를 함께 적어두었어요. AI 결과처럼 보이게 하지 않습니다."
+          title="코치 없이 계산한 발언이 섞여 있어요"
+          detail="해당 발언에 사유를 함께 적어두었습니다. 코치가 말한 것처럼 보이게 하지 않습니다."
         />
       ) : null}
 
       <Txt variant="caption" tone="faint">
-        금액은 모두 코드가 계산합니다. 모델은 어떤 소비를 얼마나 바꿀지만 제안합니다.
+        금액은 모두 이 앱이 직접 계산합니다. 코치는 무엇을 얼마나 바꿀지만 제안합니다.
       </Txt>
     </Sheet>
   );

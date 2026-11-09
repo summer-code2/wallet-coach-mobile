@@ -121,6 +121,17 @@ type Session = {
    * report. Only the way the rows were obtained differs.
    */
   ingestTransactions: (transactions: Transaction[], source: { files: string[]; caveats?: string[] }) => void;
+  /**
+   * The *next* period, held beside the current one rather than replacing it.
+   *
+   * 다음 달에 정말 줄었는지 확인 needs two analyses at once, and until now the second one lived in
+   * the panel's own `useState` — which works only because the file route never leaves the screen.
+   * The photo route does leave it: picking images opens the import modal, and local state does
+   * not survive the trip. So the comparison lives here, where both routes can reach it and a
+   * returning user still sees the result they just produced.
+   */
+  comparison: { analysis: Analysis; files: string[] } | null;
+  setComparison: (next: { analysis: Analysis; files: string[] } | null) => void;
   /** Capture-specific warnings that belong in the analysis — see `captureCaveats`. */
   importCaveats: string[];
   chooseMapping: (mapping: ColumnMapping) => Settled;
@@ -150,6 +161,8 @@ const SessionContext = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [parsed, setParsed] = useState<ParseResult | null>(null);
+  /** The next period, for 다음 달에 정말 줄었는지 확인. Never persisted, like the analysis itself. */
+  const [comparison, setComparison] = useState<{ analysis: Analysis; files: string[] } | null>(null);
   const [problems, setProblems] = useState<FileOutcome[]>([]);
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [consent, setConsent] = useState(false);
@@ -557,6 +570,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const restart = useCallback(() => {
     consult.reset();
     setParsed(null);
+    /* The comparison is *about* the analysis being thrown away; keeping it would leave the report
+       showing last month's reduction against a month that is no longer loaded. */
+    setComparison(null);
     setProblems([]);
     /* Take-home pay survives: it describes the person, not the statement being replaced. */
     setProfile((current) => ({ ...emptyProfile(), monthlyIncome: current.monthlyIncome }));
@@ -595,6 +611,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     openFiles,
     ingest,
     ingestTransactions,
+    comparison,
+    setComparison,
     importCaveats,
     chooseMapping,
     skipMapping,

@@ -20,8 +20,20 @@ import type { Entry, Facts, Finding } from './types';
  * That sentence is handed straight back to the model on the repair attempt.
  */
 
-/** Numbers below this are ordinary prose ("두 번", "한 잔") and carry no claim worth checking. */
-const TRIVIAL = 2;
+/**
+ * Numbers below this are ordinary prose ("두 번", "한 잔") and carry no claim worth checking.
+ *
+ * It was 2, which excluded only 0 and 1 — so the very examples the comment gives were still
+ * being checked, and the most natural sentence the analyst can write about a repeat day was
+ * rejected by it: "같은 날 2번 이상 쓴 날이 12일이에요" fails on the 2, because 2 is a threshold
+ * in the *definition* of `repeatDays` rather than a figure in the rollups. That cost a repair
+ * round and showed the user a "검증을 통과하지 못해" note on a turn that was entirely correct.
+ *
+ * 3 is the smallest value that matches the stated intent. The claim it gives up — "2번 쓰셨어요"
+ * when the truth is 41 — is one the strategist's own bounds would catch downstream anyway, and
+ * no live run has produced it.
+ */
+const TRIVIAL = 3;
 
 /** Won amounts are quoted loosely; anything within this fraction of a real figure is the same claim. */
 const MONEY_TOLERANCE = 0.02;

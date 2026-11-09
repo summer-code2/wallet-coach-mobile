@@ -1,4 +1,4 @@
-import { classifyMerchant } from '../domain/categorize';
+import { classifyMerchant, isSpendingCategory } from '../domain/categorize';
 import type { DuplicatePair, ExtractedRow, Reconciled } from './types';
 import { NEEDS_REVIEW } from './types';
 import type { Transaction } from '@/domain/transactions';
@@ -116,8 +116,14 @@ export function toTransactions(rows: ExtractedRow[], fileName: string): Transact
         date: row.date as string,
         ...(row.time ? { time: row.time } : {}),
         merchant,
-        category: row.issuerCategory?.trim() || classifyMerchant(merchant) || '미분류',
-        ...(row.issuerCategory ? { issuerCategory: row.issuerCategory.trim() } : {}),
+        /* The card app prints 일시불 / 할부 3개월 under each row in the list being screenshotted,
+           and the reader picks it up as the statement's own label. It is how the card was
+           charged, not what was bought — and since it is true of nearly every row, it became the
+           biggest "category" in the month and the first thing the analyst pointed at. */
+        category: (isSpendingCategory(row.issuerCategory) ? row.issuerCategory?.trim() : null) ||
+          classifyMerchant(merchant) ||
+          '미분류',
+        ...(isSpendingCategory(row.issuerCategory) ? { issuerCategory: row.issuerCategory!.trim() } : {}),
         amount: Math.abs(amount),
         // 1-based and stable, so a row on screen can be traced back to its position in the list.
         sourceRow: index + 1,

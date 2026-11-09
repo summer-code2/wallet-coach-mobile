@@ -17,6 +17,7 @@ import {
   type SourceFile,
 } from '../src/domain/parse-file';
 import { analyzeTransactions, normalizeDate, parseAmount } from '../src/domain/transactions';
+import { isSpendingCategory } from '../src/domain/categorize';
 
 /**
  * A fixture as the mobile parser takes it.
@@ -252,5 +253,56 @@ describe('error handling', () => {
     expect(() => applyMapping(table, { headerRow: 0, date: 0, merchant: 1, amount: 2, category: null }, 'manual')).toThrow(
       /읽을 수 있는 거래가 없습니다/,
     );
+  });
+});
+
+describe('a payment method is not a spending category', () => {
+  /*
+    What the user saw: the consultation opened with the analyst pointing at 일시불 as the thing
+    they spent most on. 일시불 is how the card was charged — it is true of nearly every row — so
+    it outweighed every real category and pushed 카페·편의점·쇼핑 out of the opening.
+
+    Two separate routes fed it. A statement's 이용구분 column was being read as the 업종 column,
+    and the screenshot reader picks the same word off the card app's own list view.
+  */
+  it('rejects the 일시불/할부 family and keeps real 업종 labels', () => {
+    for (const method of ['일시불', '할부', '무이자할부', '신용', '체크', '승인', '취소', '3개월', '2회차']) {
+      expect(isSpendingCategory(method)).toBe(false);
+    }
+    for (const method of ['할부 3개월', '일시불(국내)']) {
+      expect(isSpendingCategory(method)).toBe(false);
+    }
+    for (const real of ['카페', '편의점', '쇼핑', '음식점', '생활', '온라인쇼핑']) {
+      expect(isSpendingCategory(real)).toBe(true);
+    }
+    expect(isSpendingCategory(undefined)).toBe(false);
+    expect(isSpendingCategory('  ')).toBe(false);
+  });
+
+  it('does not treat 이용구분 as the category column', () => {
+    const rows = [
+      ['이용일자', '가맹점명', '이용구분', '이용금액'],
+      ['2026-10-02', '스타벅스 역삼점', '일시불', '5500'],
+      ['2026-10-03', 'GS25 선릉점', '일시불', '3200'],
+    ];
+    const mapping = detectMapping(rows);
+    expect(mapping?.category).toBeNull();
+
+    // With no category column the merchant classifier runs, which is the right answer here.
+    const parsed = applyMapping({ rows }, mapping!, 'auto', 'card.csv');
+    expect(parsed.transactions.map((row) => row.category)).toEqual(['카페', '편의점']);
+  });
+
+  it('falls back to the merchant when a real 업종 column holds 일시불 anyway', () => {
+    const rows = [
+      ['이용일자', '가맹점명', '업종', '이용금액'],
+      ['2026-10-02', '스타벅스 역삼점', '일시불', '5500'],
+      ['2026-10-03', '알 수 없는 가게', '일시불', '9000'],
+    ];
+    const mapping = detectMapping(rows);
+    expect(mapping?.category).toBe(2);
+
+    const parsed = applyMapping({ rows }, mapping!, 'auto', 'card.csv');
+    expect(parsed.transactions.map((row) => row.category)).toEqual(['카페', '미분류']);
   });
 });

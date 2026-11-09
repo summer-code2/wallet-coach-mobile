@@ -30,7 +30,18 @@ import type { AiMeta } from '../../src/domain/agents/types';
  * $0.027, so reservations are **settled against real usage** (see `settle`) rather than standing
  * forever — otherwise a single consultation would hold most of this ceiling without spending it.
  */
-export const HARD_LIMIT_USD = 1.0;
+/*
+  Raised 1.00 → 5.00 at the owner's explicit request (2026-11-09), which is the only way this
+  number is allowed to move. What it buys: at roughly $0.04 for a full four-role consultation,
+  $1.00 was about twenty of them, and the ceiling had been reached twice — each time the app
+  degraded silently to the single rule-based turn, which is indistinguishable from the feature
+  being broken. $5.00 is a few hundred consultations.
+
+  What it costs is unchanged in kind and five times in size: this is the stop on a runaway loop,
+  not a spending plan. The 205-requests-in-ten-seconds bug below would now be able to burn $5
+  before the ledger closed the door.
+*/
+export const HARD_LIMIT_USD = 5.0;
 
 /**
  * Where the running total is kept.

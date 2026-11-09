@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Button, LinkButton } from '@/ui/Button';
 import { Disclosure } from '@/ui/Disclosure';
 import { Field } from '@/ui/Field';
@@ -11,6 +11,7 @@ import { Sheet, SheetOption } from '@/ui/Sheet';
 import { Num, Txt } from '@/ui/Text';
 import { TopBar } from '@/ui/TopBar';
 import { CATEGORIES } from '@/domain/categorize';
+import { analyzeTransactions } from '@/domain/transactions';
 import { won } from '@/domain/format';
 import { captureCaveats, toTransactions } from '@/ocr/reconcile';
 import type { ExtractedRow } from '@/ocr/types';
@@ -38,7 +39,10 @@ import { color, GUTTER, radius, space, TOUCH } from '@/theme/tokens';
  */
 export default function ReviewRoute() {
   const { extraction, result, issuerName, editRow, removeRow, reset } = useImport();
-  const { ingestTransactions } = useSession();
+  const { ingestTransactions, setComparison } = useSession();
+  /* Carried through the flow as a route param rather than held in `ImportProvider`: it is a
+     property of how this import was started, and the back stack is what remembers it. */
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
   const [editing, setEditing] = useState<ExtractedRow | null>(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -54,8 +58,25 @@ export default function ReviewRoute() {
     );
   }
 
+  /**
+   * Where confirmed rows go.
+   *
+   * Normally they *become* the analysis. Entered from 다음 달에 정말 줄었는지 확인 (`mode=compare`)
+   * they must not: that panel is comparing this month with the next one, and replacing the
+   * analysis would delete the half of the comparison it was started from. Same pick, same
+   * consent, same review — different destination.
+   */
   const confirm = () => {
-    const transactions = toTransactions(result.transactions, `${issuerName} 캡처 ${extraction.images.length}장`);
+    const label = `${issuerName} 캡처 ${extraction.images.length}장`;
+    const transactions = toTransactions(result.transactions, label);
+
+    if (mode === 'compare') {
+      setComparison({ analysis: analyzeTransactions(transactions), files: extraction.images });
+      reset();
+      leaveFlow('/report');
+      return;
+    }
+
     ingestTransactions(transactions, {
       files: extraction.images,
       caveats: captureCaveats(result),
@@ -77,7 +98,11 @@ export default function ReviewRoute() {
       <Screen
         action={
           <Button
-            label={`${result.transactions.length}건으로 분석하기`}
+            label={
+              mode === 'compare'
+                ? `${result.transactions.length}건으로 비교하기`
+                : `${result.transactions.length}건으로 분석하기`
+            }
             full
             disabled={result.transactions.length === 0}
             onPress={confirm}
@@ -257,11 +282,14 @@ function TransactionRow({
 }) {
   return (
     <View
+      /* The border is semantic here, not decorative: it is on when the row is one of the ones
+         the user is being asked to check. A certain row is a plain white card like every other
+         white card in the app, which is what makes the clay edge mean something. */
       style={{
         backgroundColor: color.surface,
         borderRadius: radius.md,
-        borderWidth: 1,
-        borderColor: uncertain ? color.clayEdge : color.hairline,
+        borderWidth: uncertain ? 1 : 0,
+        borderColor: uncertain ? color.clayEdge : 'transparent',
         padding: space.base,
         gap: space.sm,
       }}

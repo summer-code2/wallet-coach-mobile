@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { LayoutAnimation, Platform, Pressable, UIManager, View } from 'react-native';
+import { Icon } from '@/ui/Icon';
 import { Num, Txt } from '@/ui/Text';
 import { color, radius, space, TOUCH } from '@/theme/tokens';
 
@@ -64,9 +65,12 @@ export function Disclosure({
             {count.toLocaleString('ko-KR')}건
           </Num>
         ) : null}
-        <Txt variant="label" tone="brand">
-          {open ? '접기' : '열기'}
-        </Txt>
+        {/* A chevron rather than the words 열기/접기. The word was doing the chevron's job in
+            two characters of brand blue, which on a report with six disclosures put six blue
+            labels down the right edge competing with the one actual action on the screen. */}
+        <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}>
+          <Icon name="chevronDown" size={18} tint={color.inkFaint} strokeWidth={2} />
+        </View>
       </Pressable>
 
       {open ? (

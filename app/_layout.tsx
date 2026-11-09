@@ -99,9 +99,14 @@ function Gate() {
  * Held for a short beat after the app is ready, then faded. The beat is deliberate — a splash
  * that vanishes in 80ms registers as a flicker rather than as a brand — but it is the one part
  * of the launch this code controls, so it is kept to roughly the length of the mark's own
- * closing animation and no longer.
+ * closing animation and no longer — the mark's flap takes 620ms plus a 120ms delay, so the
+ * beat ends just after the motion it exists to show.
+ *
+ * This is the one place the product's full name appears during a launch. The introduction used
+ * to print it again on its first card, so a cold start said the same sentence twice inside four
+ * seconds; the name now lives here and nowhere else on the way in.
  */
-const SPLASH_BEAT_MS = 1_520;
+const SPLASH_BEAT_MS = 1_120;
 const SPLASH_FADE_MS = 260;
 
 function BrandSplash({ onDone, ready }: { onDone: () => void; ready: boolean }) {

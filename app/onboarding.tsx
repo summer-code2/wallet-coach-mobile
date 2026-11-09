@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import {
+  Pressable,
   ScrollView,
   useWindowDimensions,
   View,
@@ -9,50 +10,74 @@ import {
 import { router } from 'expo-router';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, LinkButton } from '@/ui/Button';
-import { BrandWordmark, WalletMark } from '@/ui/Brand';
+import { Button } from '@/ui/Button';
+import { WalletMark } from '@/ui/Brand';
 import { Txt } from '@/ui/Text';
 import { useFirstRun } from '@/state/firstRun';
-import { color, GUTTER, radius, space } from '@/theme/tokens';
+import { color, GUTTER, radius, space, TOUCH } from '@/theme/tokens';
 
 /**
- * Three cards, and then the app.
+ * Four cards, and then the app.
  *
  * Onboarding earns its place only if it answers the questions someone has before they will hand
- * over a month of their spending: what is this, what do I have to do, and where does my data go.
- * Anything else is a tour, and people skip tours.
+ * over a month of their spending: what do I get, what do I have to do, what will it tell me, and
+ * where does my data go. Anything else is a tour, and people skip tours.
  *
- * No account, no permissions request, no feature list. The last card's button starts the real
- * flow — there is nothing to set up first.
+ * The brand is not here. It is on the splash, which the user has just watched — printing the
+ * product's full name again on the first card made the launch say the same sentence twice in
+ * four seconds, which is the complaint this rewrite started from.
+ *
+ * Two layout rules hold the whole thing together, and both exist because the previous version
+ * broke them:
+ *
+ *  - **The art occupies a fixed box on every card.** Illustrations differ in height; left to
+ *    size themselves, they pushed each card's title to a different line and the titles visibly
+ *    jumped as you swiped. A fixed box means the title lands on the same line four times.
+ *  - **Nothing below the fold moves between pages.** 건너뛰기 used to sit under the button and
+ *    disappear on the last card, so the button jumped up exactly when the user was aiming at it.
+ *    It is now a fixed target in the top corner and the footer never changes height.
  */
 
-type Card = { art: () => React.ReactNode; title: string; body: string };
+type Card = {
+  art: () => React.ReactNode;
+  /** Pre-broken, because Korean auto-wrapping puts the break in the wrong place at this size. */
+  title: string;
+  body: string;
+};
 
 /*
-  Three cards, one sentence each.
+  Four cards, one sentence each.
 
-  They were two sentences each and the second one was always a qualification — what you do not
-  have to do, what is not sent. True, and nobody reads a caveat before they have seen the thing
-  it qualifies. The qualifications now live where they bite: the consent screen before a photo
-  is sent, and 내 데이터. These three say what happens, in the order it happens.
+  They were two sentences each and the second was always a qualification — what you do not have
+  to do, what is not sent. True, and nobody reads a caveat before they have seen the thing it
+  qualifies. The qualifications live where they bite: the consent screen before a photo is sent,
+  and 내 데이터.
 */
 const CARDS: Card[] = [
   {
+    art: () => <ArtResult />,
+    title: '어디서 새는지\n3분이면 보여요',
+    body: '한 달 카드 내역만 있으면 어디에 얼마를 썼는지 바로 정리해 드려요.',
+  },
+  {
     art: () => <ArtCapture />,
     title: '캡처 한 장만\n올리면 돼요',
-    body: '카드사 앱 이용내역을 캡처해서 고르기만 하세요.',
+    body: '카드사 앱 이용내역을 캡처해서 고르기만 하세요. 엑셀 파일도 됩니다.',
   },
   {
     art: () => <ArtCoaches />,
-    title: '코치 네 명이\n토론해서 찾아요',
-    body: '넷이 서로 따져가며 무엇을 몇 번 줄일지 숫자로 정해 드려요.',
+    title: '줄일 곳 한 가지를\n숫자로 정해요',
+    body: '코치 네 명이 서로 따져가며 무엇을 몇 번 줄일지까지 정해 드려요.',
   },
   {
     art: () => <ArtPrivacy />,
-    title: '내 정보는\n안전하게',
-    body: '내역은 이 폰에만 남고, 사진을 보낼 때는 그때마다 따로 여쭤봐요.',
+    title: '내역은\n이 폰에 남아요',
+    body: '사진을 보내야 할 때는 무엇이 가는지 보여드리고 그때마다 여쭤봅니다.',
   },
 ];
+
+/** The box every illustration is centred in. Fixed, so the titles line up across pages. */
+const ART_BOX = 200;
 
 export default function OnboardingRoute() {
   const insets = useSafeAreaInsets();
@@ -65,8 +90,8 @@ export default function OnboardingRoute() {
 
   const last = page === CARDS.length - 1;
 
-  /* The write is awaited: the gate above now shares this state, so the navigation cannot race
-     it in memory — but a relaunch a second later must also find the answer on disk. */
+  /* The write is awaited: the gate above shares this state, so the navigation cannot race it in
+     memory — but a relaunch a second later must also find the answer on disk. */
   const start = async () => {
     await complete();
     /* Not home: the one number a statement cannot contain is asked once, here, before the first
@@ -86,9 +111,37 @@ export default function OnboardingRoute() {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.canvas }}>
-      <View style={{ paddingTop: insets.top + space.base, alignItems: 'center', gap: space.md }}>
-        <WalletMark size={40} />
-        {page === 0 ? <BrandWordmark /> : <View style={{ height: 52 }} />}
+      {/* The mark alone, small. It says which app this is without repeating the splash. */}
+      <View
+        style={{
+          paddingTop: insets.top + space.sm,
+          paddingHorizontal: GUTTER,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          minHeight: TOUCH,
+        }}
+      >
+        <WalletMark size={30} />
+
+        {/* Fixed in the corner on every page, including the last, so the footer never shifts.
+            On the last card there is nothing left to skip, so it reads as what it now is. */}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void start()}
+          hitSlop={12}
+          style={({ pressed }) => ({
+            minHeight: TOUCH,
+            justifyContent: 'center',
+            paddingHorizontal: space.sm,
+            marginRight: -space.sm,
+            opacity: pressed ? 0.5 : 1,
+          })}
+        >
+          <Txt variant="label" tone="faint">
+            {last ? '바로 시작' : '건너뛰기'}
+          </Txt>
+        </Pressable>
       </View>
 
       <ScrollView
@@ -101,14 +154,25 @@ export default function OnboardingRoute() {
         style={{ flex: 1 }}
       >
         {CARDS.map((card) => (
-          <View key={card.title} style={{ width, paddingHorizontal: GUTTER, justifyContent: 'center' }}>
-            <View style={{ alignItems: 'center', marginBottom: space.section }}>{card.art()}</View>
-            <Txt variant="display" center style={{ marginBottom: space.md }}>
-              {card.title}
-            </Txt>
-            <Txt variant="read" tone="muted" center>
-              {card.body}
-            </Txt>
+          /* `height: '100%'` is what makes `justifyContent` mean anything here. A native
+             horizontal ScrollView stretches its children to the full height on its own; the web
+             build lays them out in a column wrapper, where cross-axis stretch sets the width and
+             leaves the height on auto — so every card sat jammed against the top of the page
+             with the dead space below it. */
+          <View
+            key={card.title}
+            style={{ width, height: '100%', paddingHorizontal: GUTTER, justifyContent: 'center' }}
+          >
+            <View style={{ height: ART_BOX, alignItems: 'center', justifyContent: 'center' }}>{card.art()}</View>
+
+            <View style={{ marginTop: space.section, gap: space.md }}>
+              <Txt variant="display" center>
+                {card.title}
+              </Txt>
+              <Txt variant="read" tone="muted" center style={{ paddingHorizontal: space.sm }}>
+                {card.body}
+              </Txt>
+            </View>
           </View>
         ))}
       </ScrollView>
@@ -116,17 +180,23 @@ export default function OnboardingRoute() {
       <View
         style={{
           paddingHorizontal: GUTTER,
+          paddingTop: space.lg,
           paddingBottom: insets.bottom + space.lg,
           gap: space.lg,
           alignItems: 'center',
         }}
       >
-        <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={`${page + 1} / ${CARDS.length}`}
+          style={{ flexDirection: 'row', gap: space.sm }}
+        >
           {CARDS.map((card, index) => (
             <View
               key={card.title}
               style={{
-                width: index === page ? 20 : 6,
+                width: index === page ? 22 : 6,
                 height: 6,
                 borderRadius: radius.pill,
                 backgroundColor: index === page ? color.ink : color.hairlineStrong,
@@ -136,7 +206,6 @@ export default function OnboardingRoute() {
         </View>
 
         <Button label={last ? '시작하기' : '다음'} full onPress={next} />
-        {!last ? <LinkButton label="건너뛰기" tone="muted" onPress={() => void start()} /> : <View style={{ height: 28 }} />}
       </View>
     </View>
   );
@@ -146,10 +215,40 @@ export default function OnboardingRoute() {
 /* Illustrations — drawn here so they share the icon set's grid       */
 /* ---------------------------------------------------------------- */
 
+/**
+ * What the app gives back, drawn as the thing it actually produces: a total and a ranked
+ * breakdown. The first card promises an outcome, so it shows the outcome rather than a metaphor.
+ */
+function ArtResult() {
+  /** Three ranked rows, on one track width, so the drawing is a real bar chart rather than
+      three decorative dashes. */
+  const TRACK = 96;
+  const bars = [
+    { fill: 84, tint: color.pine },
+    { fill: 62, tint: color.pineDim },
+    { fill: 40, tint: color.pineEdge },
+  ];
+
+  return (
+    <Svg width={ART_BOX} height={ART_BOX} viewBox="0 0 176 176" fill="none">
+      <Rect x={20} y={28} width={136} height={120} rx={18} fill={color.surface} />
+      {/* The total: an eyebrow and a figure, at the weight the real screen gives them. */}
+      <Rect x={40} y={50} width={34} height={6} rx={3} fill={color.hairlineStrong} />
+      <Rect x={40} y={64} width={74} height={14} rx={5} fill={color.ink} />
+      {bars.map((bar, index) => (
+        <Rect key={bar.fill} x={40} y={96 + index * 16} width={TRACK} height={8} rx={4} fill={color.sunken} />
+      ))}
+      {bars.map((bar, index) => (
+        <Rect key={`fill-${bar.fill}`} x={40} y={96 + index * 16} width={bar.fill} height={8} rx={4} fill={bar.tint} />
+      ))}
+    </Svg>
+  );
+}
+
 function ArtCapture() {
   return (
-    <Svg width={176} height={176} viewBox="0 0 176 176" fill="none">
-      <Rect x={34} y={18} width={108} height={140} rx={16} fill={color.surface} stroke={color.hairlineStrong} strokeWidth={2} />
+    <Svg width={ART_BOX} height={ART_BOX} viewBox="0 0 176 176" fill="none">
+      <Rect x={34} y={18} width={108} height={140} rx={16} fill={color.surface} />
       <Rect x={50} y={40} width={76} height={9} rx={4.5} fill={color.pineSoft} />
       {[0, 1, 2, 3].map((row) => (
         <Rect key={row} x={50} y={62 + row * 20} width={row === 3 ? 44 : 76} height={7} rx={3.5} fill={color.sunken} />
@@ -166,7 +265,7 @@ function ArtCapture() {
 function ArtCoaches() {
   const roles = Object.values(color.role);
   return (
-    <Svg width={176} height={176} viewBox="0 0 176 176" fill="none">
+    <Svg width={ART_BOX} height={ART_BOX} viewBox="0 0 176 176" fill="none">
       <Circle cx={88} cy={88} r={52} fill={color.pineSoft} />
       {roles.map((role, index) => {
         const angle = (index / roles.length) * Math.PI * 2 - Math.PI / 2;
@@ -189,8 +288,8 @@ function ArtCoaches() {
 
 function ArtPrivacy() {
   return (
-    <Svg width={176} height={176} viewBox="0 0 176 176" fill="none">
-      <Rect x={44} y={30} width={88} height={116} rx={16} fill={color.surface} stroke={color.hairlineStrong} strokeWidth={2} />
+    <Svg width={ART_BOX} height={ART_BOX} viewBox="0 0 176 176" fill="none">
+      <Rect x={44} y={30} width={88} height={116} rx={16} fill={color.surface} />
       <Rect x={60} y={74} width={56} height={44} rx={8} fill={color.pine} />
       <Path d="M74 74v-9a14 14 0 0 1 28 0v9" stroke={color.pine} strokeWidth={5} strokeLinecap="round" />
       <Circle cx={88} cy={95} r={5} fill={color.canvas} />

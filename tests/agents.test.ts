@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { calculateSavings, type Proposal } from '../src/domain/plan';
+import { particle } from '../src/domain/format';
 import { assertGrounded, cadenceLimit, GroundingError, observedFigures, targetableFigures } from '../src/domain/agents/bounds';
 import { buildFallback } from '../src/domain/agents/fallback';
 import { LIMITS } from '../src/domain/agents/limits';
@@ -530,11 +531,27 @@ describe('verdict is computed in code, not taken from the model', () => {
     expect(reviewMessage({ approved: false, ground: '대체 비용이 없어요.', checks: [] })).toBe('대체 비용이 없어요.');
   });
 
-  it('names what it compared, instead of only saying it checked', () => {
-    // "확인했어요" was true and told the reader nothing.
-    const message = reviewMessage(verdict({}, entries, facts(), cafePlan()));
-    expect(message).toContain('사용자 의사 반영');
-    expect(message).toContain('절감액 타당성');
+  it('says one thing it actually compared, not a roll-call of the labels', () => {
+    /*
+      "확인했어요" was true and told the reader nothing, so this used to require the message to
+      contain every check's label. That bought concreteness and spent it again immediately: the
+      result was "사용자 의사 반영·실제 데이터 근거·실행 가능성·절감액 타당성까지 4가지를
+      대조했고, 모두 실제 내역 범위 안이에요" — four field names and a count, printed directly
+      above the itemised list of those same four checks.
+
+      The property worth holding is the original intent, not the mechanism: the sentence has to
+      carry a real figure from this statement, and must not be the label list.
+    */
+    const review = verdict({}, entries, facts(), cafePlan());
+    const message = reviewMessage(review);
+
+    // It is one of the checks, in full — the concrete sentence, not its heading.
+    expect(review.checks.map((check) => check.detail)).toContain(message);
+    // It carries a number the reader can recognise from their own month.
+    expect(message).toMatch(/\d/);
+    // And it is not the roll-call.
+    expect(message).not.toMatch(/가지를 대조/);
+    expect(message).not.toContain('실제 데이터 근거·');
   });
 });
 
@@ -1129,5 +1146,40 @@ describe("the reviewer's own judgement can send a plan back, but only once and o
       },
     ]);
     expect(posted[0].review?.concern).toContain('카페');
+  });
+});
+
+describe('Korean particles follow the word, not the template', () => {
+  /*
+    "지키겠다고 하신 카페는 그대로 두고 배달를 골랐어요" is what a hardcoded 를 produces. Three of
+    the five categories in a typical statement end in a 받침, so this was visible in most
+    consultations — and it is exactly the kind of seam that makes a Korean app read as machine
+    output.
+  */
+  it('picks 을/를 from the final consonant', () => {
+    expect(particle('배달', '을를')).toBe('배달을');
+    expect(particle('편의점', '을를')).toBe('편의점을');
+    expect(particle('교통', '을를')).toBe('교통을');
+    expect(particle('카페', '을를')).toBe('카페를');
+    expect(particle('쇼핑', '을를')).toBe('쇼핑을');
+  });
+
+  it('picks 은/는 and 이/가 the same way', () => {
+    expect(particle('배달', '은는')).toBe('배달은');
+    expect(particle('카페', '은는')).toBe('카페는');
+    expect(particle('편의점', '이가')).toBe('편의점이');
+    expect(particle('카페', '이가')).toBe('카페가');
+  });
+
+  it('falls back to the open form for anything that is not Hangul', () => {
+    // A category name the user typed; guessing the no-받침 form reads better than guessing wrong.
+    expect(particle('CU', '을를')).toBe('CU를');
+    expect(particle('', '을를')).toBe('를');
+  });
+
+  it('uses 로 rather than 으로 after a ㄹ 받침', () => {
+    expect(particle('서울', '으로로')).toBe('서울로');
+    expect(particle('집', '으로로')).toBe('집으로');
+    expect(particle('카페', '으로로')).toBe('카페로');
   });
 });

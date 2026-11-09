@@ -106,6 +106,38 @@ const KEYWORDS: [Category, string[]][] = [
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
 
 /**
+ * Is this label a payment method rather than a kind of spending?
+ *
+ * Korean card statements put 일시불 / 할부 3개월 / 체크 / 승인 in a column called 이용구분 or
+ * 거래구분, and the card apps print the same word under each transaction in the list a user
+ * screenshots. Both import routes were taking whatever the statement offered as the category,
+ * so "일시불" became the thing the user spent the most on — and the analyst duly opened the
+ * consultation by pointing at it. It is not a category; it is how the card was charged, and it
+ * is true of almost every row.
+ *
+ * Deliberately a small, closed list of words that are unambiguously about the transaction
+ * rather than about the purchase. A real 업종 — 음식점, 편의점, 생활 — must pass through
+ * untouched, so nothing here matches on a substring that could appear inside one.
+ */
+const PAYMENT_METHOD =
+  /^(일시불|할부|무이자할부|무이자|부분무이자|신용|체크|신용카드|체크카드|승인|매입|정상|취소|국내|해외|국내일시불|해외일시불|즉시출금|현금서비스|\d+개월|\d+회차)$/;
+
+/**
+ * Whether a statement's own label can be trusted as a category.
+ *
+ * Used by both import routes before they fall back to the keyword classifier. A rejected label
+ * is not recorded as `issuerCategory` either: the field means "what the card company called
+ * this purchase", and 일시불 is not an answer to that question.
+ */
+export function isSpendingCategory(label: string | undefined): boolean {
+  const value = label?.trim();
+  if (!value) return false;
+  if (PAYMENT_METHOD.test(value)) return false;
+  // "할부 3개월", "일시불(국내)" and friends — the method with something stuck to it.
+  return !/^(일시불|할부|무이자|신용|체크)[\s(（].*$/.test(value);
+}
+
+/**
  * Brands whose name is too short to match as a substring.
  *
  * "CU 선릉점" is the case that forced this. As a keyword, `cu` would also fire on CUBE, 픽CU and

@@ -36,7 +36,7 @@ const VERDICT_LABEL: Record<string, string> = {
 };
 
 export default function PrivacyRoute() {
-  const { parsed, inPeriod, consent, ai, restart, memory, reloadMemory, profile } = useSession();
+  const { parsed, inPeriod, consent, restart, memory, reloadMemory, profile } = useSession();
   const [taught, setTaught] = useState<number | null>(null);
 
   const refresh = useCallback(() => {
@@ -125,7 +125,7 @@ export default function PrivacyRoute() {
               note="비율 계산에만 씁니다. 「내 정보」에서 지우면 이 폰에서도 지워집니다."
             />
             <Line
-              label="외부 AI 전송 동의"
+              label="상담 전송 동의"
               value={consent ? '동의함' : '동의하지 않음'}
               note="동의 시에도 카테고리 이름·합계·횟수와 대화 내용만 전송합니다."
             />
@@ -156,18 +156,20 @@ export default function PrivacyRoute() {
               거래도 사진 안에 담겨 함께 갑니다. 그래서 사진을 보낼 때마다 무엇이 가는지 보여드리고 따로
               여쭤봅니다. 보낸 사진은 저장하지 않습니다. 파일로 가져오면 사진은 전혀 쓰지 않습니다.
             </Txt>
+            {/*
+              The destination stays. This is the page where someone asks where their money
+              goes, and naming the host it goes to is the answer — hiding it would be the one
+              deletion on this screen that costs the reader something.
+
+              The model id that used to follow it does not stay: it tells a reader nothing about
+              their own privacy and everything about which vendor build they happened to catch.
+              The 「API 키는 어디에 있나요」 panel that sat below is gone for the same reason — it
+              was a note to another developer, printed in a user's settings.
+            */}
             <Num variant="caption" tone="faint">
               전송 대상 서버: {API_BASE_URL}
-              {ai ? ' · 모델 ' + ai.model : ''}
             </Num>
           </View>
-        </Panel>
-
-        <Panel title="API 키는 어디에 있나요">
-          <Txt variant="body" tone="muted">
-            앱 안에는 없습니다. 모델 호출은 전부 위 서버에서 이뤄지고, 키는 그 서버의 설정 파일에만 있습니다.
-            앱 번들에 키를 넣으면 앱을 내려받은 누구나 읽을 수 있기 때문입니다.
-          </Txt>
         </Panel>
 
         <Notice

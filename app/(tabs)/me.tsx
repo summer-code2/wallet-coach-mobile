@@ -1,18 +1,17 @@
 import { useCallback, useState } from 'react';
-import { Linking, ScrollView, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field } from '@/ui/Field';
 import { ListGroup, Row } from '@/ui/List';
-import { Notice } from '@/ui/Notice';
-import { Num, Txt } from '@/ui/Text';
+import { TabPage } from '@/ui/Screen';
+import { Num } from '@/ui/Text';
 import { Button } from '@/ui/Button';
 import { won } from '@/domain/format';
 import { dictionarySize } from '@/native/dictionary';
 import { loadMemory, type CoachMemory } from '@/native/coach-memory';
 import { useSession } from '@/state/session';
 import { useFirstRun } from '@/state/firstRun';
-import { color, GUTTER, space } from '@/theme/tokens';
+import { space } from '@/theme/tokens';
 
 /**
  * 내 정보 — the two facts the statement cannot contain, and where the data controls live.
@@ -22,7 +21,6 @@ import { color, GUTTER, space } from '@/theme/tokens';
  * and the way out of everything the app is holding.
  */
 export default function MeRoute() {
-  const insets = useSafeAreaInsets();
   const { profile, setProfile, ai, aiError } = useSession();
   const { reset: resetIntro } = useFirstRun();
   const [income, setIncome] = useState(profile.monthlyIncome ? String(profile.monthlyIncome) : '');
@@ -46,19 +44,7 @@ export default function MeRoute() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.canvas }}
-      contentContainerStyle={{
-        paddingTop: insets.top + space.md,
-        paddingHorizontal: GUTTER,
-        paddingBottom: space.section,
-        gap: space.xl,
-      }}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-    >
-      <Txt variant="display">내 정보</Txt>
-
+    <TabPage title="내 정보">
       <View style={{ gap: space.md }}>
         <Field
           label="월 실수령액"
@@ -125,28 +111,22 @@ export default function MeRoute() {
         />
       </ListGroup>
 
-      {aiError ? (
-        <Notice tone="alert" title="코칭 서버에 연결하지 못했어요" detail={aiError} />
-      ) : ai ? (
-        <ListGroup label="AI 코칭" footnote="앱 자체 예산 상한이며, OpenAI 계정 과금 한도와는 다릅니다.">
+      {/*
+        Whether coaching can run, as a state the user can act on — and nothing else.
+
+        This block used to print the model id behind each role and the running dollar spend
+        against the app's own ceiling. Both are operator facts: a reader of 내 정보 cannot do
+        anything with "분석가 gpt-5-mini · $0.0042 / $1.00" except conclude they are looking at
+        somebody's test build. The figures still exist and are still enforced; they are read on
+        the operator console, which is where they were always meant to be looked at.
+      */}
+      {aiError || (ai && !ai.ready) ? (
+        <ListGroup label="상담">
           <Row
-            icon="sparkle"
-            title="사용 중인 모델"
-            detail={Object.entries(ai.roleModels ?? {})
-              .map(([role, model]) => `${role} ${model}`)
-              .join(' · ')}
-            value={ai.model}
-          />
-          <Row
-            icon="chart"
-            title="사용한 예산"
-            detail={ai.ready ? '남은 예산 안에서 상담할 수 있어요' : ai.message}
-            value={
-              ai.reservedUsd !== null && ai.spendLimitUsd !== null
-                ? `$${ai.reservedUsd.toFixed(4)} / $${ai.spendLimitUsd.toFixed(2)}`
-                : '확인 불가'
-            }
-            valueTone={ai.ready ? 'pine' : 'clay'}
+            icon="chat"
+            title="지금은 상담을 할 수 없어요"
+            detail={aiError ? '연결이 되지 않습니다. 잠시 뒤 다시 시도해 주세요.' : (ai?.message ?? '')}
+            valueTone="clay"
           />
         </ListGroup>
       ) : null}
@@ -158,7 +138,7 @@ export default function MeRoute() {
         <Row
           icon="sparkle"
           title="앱 소개 다시 보기"
-          detail="처음 실행했을 때 본 3장을 다시 봅니다"
+          detail="처음 실행했을 때 본 4장을 다시 봅니다"
           onPress={() => {
             void resetIntro();
             router.replace('/onboarding');
@@ -170,6 +150,6 @@ export default function MeRoute() {
           onPress={() => void Linking.openURL('https://docs.expo.dev')}
         />
       </ListGroup>
-    </ScrollView>
+    </TabPage>
   );
 }

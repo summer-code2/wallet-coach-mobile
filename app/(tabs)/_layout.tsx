@@ -18,11 +18,19 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: color.ink,
         tabBarInactiveTintColor: color.inkFaint,
+        /*
+          No fixed height.
+
+          It was pinned to 84, which is 50 plus the 34pt home indicator — correct on exactly the
+          phone it was measured on. On a phone without an indicator the bar stood 34pt taller
+          than it needed to, and on a taller indicator the labels sat inside it. React
+          Navigation already computes bar height from the bottom inset; the job here is to say
+          what it looks like, not how tall it is.
+        */
         tabBarStyle: {
           backgroundColor: color.canvas,
           borderTopColor: color.hairline,
           borderTopWidth: 1,
-          height: 84,
           paddingTop: 8,
         },
         tabBarLabelStyle: { ...type.micro, letterSpacing: 0, marginTop: 2 },

@@ -32,7 +32,11 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
  * what the app already does, badly.
  */
 export default function GuideRoute() {
-  const { issuer: issuerId } = useLocalSearchParams<{ issuer?: string }>();
+  const { issuer: issuerId, mode } = useLocalSearchParams<{ issuer?: string; mode?: string }>();
+  /* Started from 다음 달에 정말 줄었는지 확인. The photo route is the reason this flow was opened;
+     the spreadsheet route is offered by that panel itself, inline, and routing it through here
+     would quietly replace the very analysis being compared against. */
+  const comparing = mode === 'compare';
   const issuer = findIssuer(issuerId);
   const { openFiles } = useSession();
   const { beginImages } = useImport();
@@ -46,7 +50,7 @@ export default function GuideRoute() {
       const images = await pickStatementImages();
       if (!images.length) return;
       beginImages(images, issuer?.name ?? '카드');
-      router.push('/import/consent');
+      router.push({ pathname: '/import/consent', params: comparing ? { mode: 'compare' } : {} });
     } catch (cause) {
       setError(cause instanceof ImagePickError ? cause.message : '사진을 불러오지 못했어요.');
     } finally {
@@ -114,7 +118,7 @@ export default function GuideRoute() {
             onPress={() => void chooseImages()}
           />
           <Txt variant="caption" tone="faint">
-            사진은 AI가 읽습니다. 보내기 전에 한 번 더 여쭤봐요.
+            사진 속 글자는 서버에서 읽습니다. 보내기 전에 한 번 더 여쭤봐요.
           </Txt>
 
           <Disclosure summary="캡처 방법 보기" count={SCREENSHOT_STEPS.length}>
@@ -126,19 +130,24 @@ export default function GuideRoute() {
           </Disclosure>
         </View>
 
-        {/* Route 2 — the file, for a month too long to photograph. */}
-        <Disclosure summary="엑셀·CSV 파일로 가져오기">
-          <View style={{ gap: space.md }}>
-            <Txt variant="caption" tone="muted">
-              {issuer?.name ?? '카드사'} 앱 → {downloadPath?.path ?? '이용내역 → 다운로드'}로 받은 파일을 고르면
-              전송 없이 이 폰에서 바로 읽습니다. 내역이 아주 길 때 좋아요.
-            </Txt>
-            <Button label="파일에서 고르기" kind="secondary" full disabled={busy} onPress={() => void chooseFile()} />
-            <Txt variant="caption" tone="faint">
-              CSV · XLSX · XLS · 15MB 이하
-            </Txt>
-          </View>
-        </Disclosure>
+        {/* Route 2 — the file, for a month too long to photograph.
+            Hidden when comparing: this route replaces the analysis, which is the one thing a
+            comparison must not do, and the panel that sent the user here offers the same route
+            inline and safely. */}
+        {comparing ? null : (
+          <Disclosure summary="엑셀·CSV 파일로 가져오기">
+            <View style={{ gap: space.md }}>
+              <Txt variant="caption" tone="muted">
+                {issuer?.name ?? '카드사'} 앱 → {downloadPath?.path ?? '이용내역 → 다운로드'}로 받은 파일을 고르면
+                전송 없이 이 폰에서 바로 읽습니다. 내역이 아주 길 때 좋아요.
+              </Txt>
+              <Button label="파일에서 고르기" kind="secondary" full disabled={busy} onPress={() => void chooseFile()} />
+              <Txt variant="caption" tone="faint">
+                CSV · XLSX · XLS · 15MB 이하
+              </Txt>
+            </View>
+          </Disclosure>
+        )}
 
         {issuer?.url ? (
           <LinkButton
@@ -157,7 +166,7 @@ export default function GuideRoute() {
           tone="quiet"
           glyph="🔒"
           title="파일은 폰에서만 읽고, 사진은 보내야 읽습니다"
-          detail="파일은 이 폰 안에서 분석합니다. 사진은 글자를 읽으려면 AI 서버로 보내야 하고, 보내기 전에 무엇이 가는지 보여드리고 여쭤봅니다."
+          detail="파일은 이 폰 안에서 분석합니다. 사진은 글자를 읽으려면 서버로 보내야 하고, 보내기 전에 무엇이 가는지 보여드리고 여쭤봅니다."
         />
       </ScrollView>
     </>

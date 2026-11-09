@@ -113,8 +113,10 @@ describe('the ledger', () => {
     kind of edit that should not pass silently.
   */
   it('spends no more than the approved ceiling', async () => {
+    // Raised 1.00 → 5.00 by the owner on 2026-11-09, after the $1 ceiling was reached twice and
+    // the app degraded to its rule-based path without saying why. This line moves only with them.
     const { HARD_LIMIT_USD } = await freshProvider();
-    expect(HARD_LIMIT_USD).toBe(1.0);
+    expect(HARD_LIMIT_USD).toBe(5.0);
   });
 
   it('stops being ready once the cap is reached', async () => {

@@ -54,10 +54,20 @@ const latestPlan = (entries: Entry[]): Plan | undefined =>
  * it gets them wrong. This appends the numbers `calculateSavings` already computed, so the
  * sentence reads naturally and the arithmetic stays in one place.
  */
-const savingsLine = (plan: Plan) =>
+const savingsLine = (plan: Plan, role: Role) =>
   plan.savings.annual > 0
-    ? `${cadenceLabel(plan.cadence)} ${plan.frequency}회만 바꿔도 한 달 ${won(plan.savings.monthly)}, ` +
-      `1년이면 ${won(plan.savings.annual)}이 남아요.`
+    ? role === '코치'
+      ? /*
+          The closing turn says the same figures differently, because it was saying them
+          identically. Both the proposal and the close get the computed sentence appended, so a
+          consultation ended with the coach repeating the strategist's line word for word two
+          turns later — which reads as the team having nothing to add, and was the most visible
+          symptom of "에이전트들이 각자 말하는 것 같지 않다". The strategist pitches a change; the
+          coach hands over a result. Same arithmetic, different job, different sentence.
+        */
+        `이대로면 한 달에 ${won(plan.savings.monthly)}, 일 년이면 ${won(plan.savings.annual)}이 손에 남습니다.`
+      : `${cadenceLabel(plan.cadence)} ${plan.frequency}회만 바꿔도 한 달 ${won(plan.savings.monthly)}, ` +
+        `1년이면 ${won(plan.savings.annual)}이 남아요.`
     : '';
 
 /**
@@ -217,6 +227,27 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
     role === '분석가' && countRole(entries, '분석가') > 0
       ? '두 번째이자 마지막 발언입니다. 사용자의 답을 한 문장으로 받아 정리한 뒤, 이번에는 ' +
         '"어떤 소비부터 줄여볼까요?"를 물으세요. 앞서 물은 것을 말만 바꿔 다시 묻지 마세요. ' +
+        /*
+          The second turn was reprinting the first one's sentence.
+
+          Observed live: turn 1 said "카페를 41번 쓰셨고, 24일에 걸쳐서 12일은 하루에 두 번 이상
+          쓰셨어요", the user answered 출근길에, and turn 2 opened with the same clause again.
+          The existing rule next door only forbade re-asking the same *question*, so the model
+          obeyed it and repeated the observation instead. This turn's job is to react to the
+          answer, not to re-read the file.
+        */
+        /*
+          Say which field. The first attempt at this rule said only "앞서 말한 관찰을 다시 쓰지
+          마세요", and the model complied in the wrong place: it put its reaction to the answer
+          into `question` ("출근길이면 아침에 몰린 패턴이네요. 어떤 소비부터 줄여볼까요?") and
+          left `message` as a verbatim reprint of turn one. A rule that does not name the field
+          is a rule the model may satisfy anywhere.
+        */
+        'message에는 앞 발언에서 이미 말한 수치와 관찰을 다시 쓰지 마세요. ' +
+        'message를 카테고리 이름과 횟수로 시작하지 마세요 — "카페를 41번 쓰셨네요"는 이미 한 말입니다. ' +
+        'message는 사용자가 방금 한 답을 받는 문장이어야 합니다. ' +
+        '"출근길이면 아침에 몰린 게 설명되네요"처럼 그 답이 무엇을 설명해 주는지 한 문장으로 짚으세요. ' +
+        '반응은 message에 쓰고, question에는 다음 질문만 쓰세요. ' +
         'options에는 카테고리별집계에 있는 카테고리 이름만 넣으세요. ' +
         // The chip the user taps becomes `facts.target`, so the question has to be the one that
         // makes tapping a category mean "work on this".
@@ -395,7 +426,7 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
         notes.push(`${role}가 직접 적은 금액은 지웠어요. 보여드리는 금액은 코드가 계산한 것뿐이에요.`);
       }
 
-      entry.message = [grounded ? stripped : groundedLine(proposal, facts), savingsLine(entry.plan)]
+      entry.message = [grounded ? stripped : groundedLine(proposal, facts), savingsLine(entry.plan, role)]
         .filter(Boolean)
         .join(' ');
 

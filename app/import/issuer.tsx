@@ -1,5 +1,5 @@
 import { ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Icon } from '@/ui/Icon';
 import { ListGroup, Row } from '@/ui/List';
 import { Notice } from '@/ui/Notice';
@@ -17,9 +17,17 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
  * of moving away from spreadsheet downloads.
  */
 export default function IssuerRoute() {
+  /* `compare` means the rows will be measured against this month rather than replacing it.
+     It only has to survive the trip to `review`, so it rides the route params. */
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+
   return (
     <>
-      <TopBar title="어느 카드사인가요?" onBack={() => router.back()} />
+      <TopBar
+        title="어느 카드사인가요?"
+        meta={mode === 'compare' ? '다음 달 내역과 비교합니다' : undefined}
+        onBack={() => router.back()}
+      />
 
       <ScrollView
         contentContainerStyle={{ padding: GUTTER, paddingBottom: space.section, gap: space.xl }}
@@ -30,14 +38,19 @@ export default function IssuerRoute() {
         </Txt>
 
         <ListGroup>
+          {/* The second line is the menu path inside that company's own app, which is the thing
+              the user is about to go looking for. It used to read 사진으로 가져오기 on all nine
+              rows — nine identical subtitles under nine different names, which tells the reader
+              nothing and makes the list look auto-generated. */}
           {ISSUERS.map((issuer) => (
             <Row
               key={issuer.id}
               title={issuer.name}
-              detail="사진으로 가져오기"
-
+              detail={issuer.image?.path ?? issuer.file?.path ?? '화면을 캡처해서 가져와요'}
               trailing={<IssuerChip name={issuer.name} tint={issuer.tint} />}
-              onPress={() => router.push({ pathname: '/import/guide', params: { issuer: issuer.id } })}
+              onPress={() =>
+                router.push({ pathname: '/import/guide', params: { issuer: issuer.id, ...(mode ? { mode } : {}) } })
+              }
             />
           ))}
         </ListGroup>

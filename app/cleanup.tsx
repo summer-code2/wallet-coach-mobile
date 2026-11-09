@@ -300,7 +300,7 @@ export default function CleanupRoute() {
             <View style={{ marginTop: space.base }}>
               <SwitchRow
                 tone="quiet"
-                title={'모르는 가맹점 ' + unlabelled.length + '곳의 이름을 AI에 보내 자동 분류'}
+                title={'모르는 가맹점 ' + unlabelled.length + '곳의 이름을 보내서 자동으로 분류하기'}
                 detail="가맹점 이름만 보냅니다. 금액·날짜·횟수는 보내지 않아요."
                 value={nameConsent}
                 onChange={setNameConsent}
@@ -319,7 +319,7 @@ export default function CleanupRoute() {
           </View>
           {!ai?.ready ? (
             <Txt variant="caption" tone="faint" style={{ marginTop: space.sm }}>
-              지금은 AI를 쓸 수 없어 직접 체크만 가능합니다.
+              지금은 문장으로 알려주시는 기능을 쓸 수 없어요. 아래에서 직접 체크해 주세요.
             </Txt>
           ) : null}
 

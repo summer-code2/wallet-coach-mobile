@@ -21,7 +21,7 @@ export default function ReadingRoute() {
   const { images, busy, error, extraction, progress, run, reset } = useImport();
   /* Carried as a route param rather than held in the flow state: it is the answer to a question
      asked on the previous screen, and routing back to that screen is how you change it. */
-  const { send } = useLocalSearchParams<{ send?: string }>();
+  const { send, mode } = useLocalSearchParams<{ send?: string; mode?: string }>();
   const started = useRef(false);
 
   useEffect(() => {
@@ -31,8 +31,8 @@ export default function ReadingRoute() {
   }, [run, send]);
 
   useEffect(() => {
-    if (extraction) router.replace('/import/review');
-  }, [extraction]);
+    if (extraction) router.replace({ pathname: '/import/review', params: mode ? { mode } : {} });
+  }, [extraction, mode]);
 
   if (error) {
     return (
@@ -134,8 +134,6 @@ function Sweep({ count }: { count: number }) {
             height: 112,
             borderRadius: radius.md,
             backgroundColor: color.surface,
-            borderWidth: 1,
-            borderColor: color.hairline,
             overflow: 'hidden',
             paddingTop: space.md,
             paddingHorizontal: space.sm,

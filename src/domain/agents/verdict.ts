@@ -1,5 +1,5 @@
 import { calculateSavings, cadenceLabel, type Proposal } from '../plan';
-import { won } from '../format';
+import { particle, won } from '../format';
 import { cadenceLimit } from './bounds';
 import { LIMITS } from './limits';
 import { readsAsKeep, readsAsRefusal } from './sanitize';
@@ -73,7 +73,10 @@ function decide(
 ): { approved: boolean; ground?: string } {
   // 1. Objective: code knows exactly what the user asked to keep, and what they chose to work on.
   if (proposal && facts.keep.includes(proposal.category)) {
-    return { approved: false, ground: `지키고 싶다고 하신 ${proposal.category}를 줄이자는 제안이라 반려했어요.` };
+    return {
+      approved: false,
+      ground: `지키고 싶다고 하신 ${particle(proposal.category, '을를')} 줄이자는 제안이라 반려했어요.`,
+    };
   }
   if (proposal && facts.target && proposal.category !== facts.target) {
     return {
@@ -182,8 +185,9 @@ export function buildChecks(facts: Facts, proposal?: Proposal): ReviewCheck[] {
           label: '사용자 의사 반영',
           passed: !facts.keep.includes(proposal.category),
           detail: facts.keep.includes(proposal.category)
-            ? `지키겠다고 하신 ${proposal.category}를 줄이자는 제안이에요.`
-            : `지키겠다고 하신 ${facts.keep.join('·')}는 그대로 두고 ${proposal.category}를 골랐어요.`,
+            ? `지키겠다고 하신 ${particle(proposal.category, '을를')} 줄이자는 제안이에요.`
+            : `지키겠다고 하신 ${particle(facts.keep.join('·'), '은는')} 그대로 두고 ` +
+              `${particle(proposal.category, '을를')} 골랐어요.`,
         }
       : {
           label: '사용자 의사 반영',
@@ -254,10 +258,35 @@ export function verdict(
  * ("적절하지 않습니다") right next to an 승인 badge. This sentence is written from the checks
  * that actually ran, so the words and the badge can never disagree.
  */
+/**
+ * Which passing check is worth saying out loud.
+ *
+ * Highest first. 실행 가능성 leads because it is the one a person can disagree with — "주 1회는
+ * 실제로 주 3회 쓰시는 것 중 일부예요" is a claim about their life. 실제 데이터 근거 is last
+ * because confirming that an average is an average is the least surprising thing the reviewer
+ * does.
+ */
+const SPEAKABLE = ['실행 가능성', '절감액 타당성', '사용자 의사 반영', '실제 데이터 근거'] as const;
+
 export function reviewMessage(review: Review): string {
   if (!review.approved) return review.ground ?? '제안을 다시 다듬어야 해요.';
-  const names = review.checks.map((check) => check.label).join('·');
-  return names
-    ? `${names}까지 ${review.checks.length}가지를 대조했고, 모두 실제 내역 범위 안이에요.`
-    : '확인했어요. 실제 내역 범위 안이에요.';
+
+  /*
+    One check, in full — not a roll-call of all four.
+
+    This used to return "사용자 의사 반영·실제 데이터 근거·실행 가능성·절감액 타당성까지 4가지를
+    대조했고, 모두 실제 내역 범위 안이에요." Every word of it true, and it is the schema read
+    aloud: four field labels and a count. The app already renders the itemised checks right
+    underneath (`ReviewChecks`), so the prose was duplicating a list the user could see while
+    adding nothing to it — and it made the sharpest role in the team sound like a form.
+
+    The `detail` strings built above are already the concrete sentences this wanted to be, so
+    the fix is to say one of them rather than to name all four.
+  */
+  for (const label of SPEAKABLE) {
+    const found = review.checks.find((check) => check.label === label && check.passed);
+    if (found) return found.detail;
+  }
+
+  return '확인했어요. 실제 내역 범위 안이에요.';
 }

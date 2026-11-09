@@ -1,7 +1,7 @@
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import * as cptable from 'codepage';
-import { classifyMerchant } from './categorize';
+import { classifyMerchant, isSpendingCategory } from './categorize';
 import {
   extractTime,
   isCancelText,
@@ -18,7 +18,17 @@ export type CanonicalColumn = 'date' | 'merchant' | 'category' | 'amount' | 'ins
 const HEADER_ALIASES: Record<CanonicalColumn, string[]> = {
   date: ['date', '날짜', '거래일자', '거래일시', '거래일', '이용일자', '이용일시', '이용일', '승인일자', '승인일시', '승인일', '결제일자', '결제일시', '사용일자', '사용일시', '매출일자', '거래날짜'],
   merchant: ['merchant', '사용처', '가맹점명', '가맹점정보', '가맹점', '상호명', '상호', '이용가맹점', '이용처', '거래처', '적요', '내용', '거래내용', '사용내역', '가맹점이름'],
-  category: ['category', '카테고리', '분류', '업종', '업종명', '이용구분', '거래구분', '가맹점업종', '사용구분'],
+  /*
+    업종 columns only.
+
+    이용구분 / 거래구분 / 사용구분 used to be in this list, and in a Korean card statement those
+    three hold 일시불, 할부 3개월, 승인, 취소 — the payment method, not the kind of purchase. A
+    statement with such a column therefore came out with 일시불 as its largest category, and the
+    consultation opened by pointing at it. `isSpendingCategory` is the backstop for a genuine
+    업종 column that happens to carry one of those values; this is the fix for the column being
+    picked in the first place.
+  */
+  category: ['category', '카테고리', '분류', '업종', '업종명', '가맹점업종', '이용가맹점업종'],
   // 이용금액 is the purchase amount. 결제원금/청구금액 are this statement's instalment slice and
   // are deliberately NOT listed, so an instalment plan is never mistaken for the purchase price.
   amount: ['amount', '금액', '이용금액', '사용금액', '결제금액', '승인금액', '거래금액', '매입금액', '출금액', '출금금액', '이용금액원'],
@@ -224,9 +234,11 @@ export function applyMapping(
     // A cancellation is signalled either by a negative amount or by a 취소/환불 marker anywhere in the row.
     const cancelled = amount < 0 || isCancelText(rowText);
 
-    // Statements from several issuers carry no 업종 column; fall back to the merchant name.
+    /* Statements from several issuers carry no 업종 column; fall back to the merchant name.
+       A column that does exist can still hold 일시불 or 할부 3개월 rather than a 업종 — that is
+       a payment method, and letting it through made it the month's largest category. */
     const stated = cell(mapping.category);
-    const category = stated || classifyMerchant(merchant) || '미분류';
+    const category = (isSpendingCategory(stated) ? stated : '') || classifyMerchant(merchant) || '미분류';
 
     // 이용일시 columns carry a clock time; 이용일 columns do not. Kept when present.
     const time = extractTime(cell(mapping.date));

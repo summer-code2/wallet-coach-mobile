@@ -1,15 +1,13 @@
 import { useCallback, useState } from 'react';
-import { ScrollView, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/ui/Button';
-import { Icon } from '@/ui/Icon';
 import { ListGroup, Row } from '@/ui/List';
-import { Num, Txt } from '@/ui/Text';
+import { Empty } from '@/ui/Notice';
+import { TabPage } from '@/ui/Screen';
+import { Num } from '@/ui/Text';
 import { won } from '@/domain/format';
 import { loadMemory, type CoachMemory } from '@/native/coach-memory';
 import { useSession } from '@/state/session';
-import { color, GUTTER, radius, space } from '@/theme/tokens';
 
 /**
  * 기록 — what this phone remembers.
@@ -23,7 +21,6 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
  * transactions to still be here tomorrow should find that out now, not next month.
  */
 export default function HistoryRoute() {
-  const insets = useSafeAreaInsets();
   const { summary, parsed } = useSession();
   const [memory, setMemory] = useState<CoachMemory | null>(null);
 
@@ -41,42 +38,14 @@ export default function HistoryRoute() {
   const nothing = !summary && plans.length === 0;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: color.canvas }}
-      contentContainerStyle={{
-        paddingTop: insets.top + space.md,
-        paddingHorizontal: GUTTER,
-        paddingBottom: space.section,
-        gap: space.xl,
-      }}
-      showsVerticalScrollIndicator={false}
-    >
-      <Txt variant="display">기록</Txt>
-
+    <TabPage title="기록">
       {nothing ? (
-        <View style={{ alignItems: 'center', gap: space.base, paddingVertical: space.section }}>
-          <View
-            style={{
-              width: 80,
-              height: 80,
-              borderRadius: radius.xxl,
-              backgroundColor: color.sunken,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Icon name="history" size={32} tint={color.inkFaint} strokeWidth={1.5} />
-          </View>
-          <Txt variant="heading" center>
-            아직 기록이 없어요
-          </Txt>
-          <Txt variant="callout" tone="muted" center style={{ maxWidth: 260 }}>
-            첫 코칭을 마치면 목표와 결과가 여기에 쌓입니다.
-          </Txt>
-          <View style={{ marginTop: space.sm }}>
-            <Button label="내역 가져오기" kind="secondary" onPress={() => router.push('/import/issuer')} />
-          </View>
-        </View>
+        <Empty
+          icon="history"
+          title="아직 기록이 없어요"
+          detail="첫 코칭을 마치면 목표와 결과가 여기에 쌓입니다."
+          action={<Button label="내역 가져오기" kind="secondary" onPress={() => router.push('/import/issuer')} />}
+        />
       ) : null}
 
       {summary ? (
@@ -134,6 +103,6 @@ export default function HistoryRoute() {
           다음 달 이용내역을 올리면 실제로 줄었는지 계산해 드려요.
         </Num>
       ) : null}
-    </ScrollView>
+    </TabPage>
   );
 }

@@ -1,7 +1,8 @@
 import type { ComponentRef, ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { color, lift, space } from '@/theme/tokens';
+import { Txt } from '@/ui/Text';
+import { color, GUTTER, lift, space } from '@/theme/tokens';
 
 /**
  * Every screen's frame: safe areas, keyboard, scroll, and the thumb-zone action bar.
@@ -45,7 +46,7 @@ export function Screen({
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            paddingHorizontal: space.base,
+            paddingHorizontal: GUTTER,
             paddingTop: space.base,
             paddingBottom: barHeight + space.lg,
             gap: space.md,
@@ -54,7 +55,7 @@ export function Screen({
           {children}
         </ScrollView>
       ) : (
-        <View style={{ flex: 1, paddingHorizontal: space.base, paddingTop: space.base, paddingBottom: barHeight }}>
+        <View style={{ flex: 1, paddingHorizontal: GUTTER, paddingTop: space.base, paddingBottom: barHeight }}>
           {children}
         </View>
       )}
@@ -67,7 +68,7 @@ export function Screen({
               left: 0,
               right: 0,
               bottom: 0,
-              paddingHorizontal: space.base,
+              paddingHorizontal: GUTTER,
               paddingTop: space.md,
               paddingBottom: insets.bottom + space.md,
               backgroundColor: color.canvas,
@@ -79,6 +80,65 @@ export function Screen({
         >
           {action}
         </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A tab's page: a large title, the content under it, and an optional floating action.
+ *
+ * The three tabs each built this by hand. They drifted, the way hand-built scaffolding does —
+ * the same large title at three different distances from the status bar, one screen padding its
+ * scroll for a floating button by adding the home indicator inset a second time, and a gutter
+ * that agreed with the other tabs but not with the modal screens the tabs push. None of that is
+ * a decision anybody made; it is three copies of one layout, edited on three different days.
+ *
+ * This is deliberately *not* `Screen` with a title prop. A tab page and a pushed screen differ
+ * in the one thing that matters to their frames: a pushed screen has a `TopBar` with a back
+ * target and sits above its own safe area, while a tab page owns the status bar and sits above a
+ * tab bar that has already cleared the home indicator. Folding them together is how the double
+ * inset got in.
+ */
+export function TabPage({
+  title,
+  trailing,
+  action,
+  children,
+}: {
+  title: string;
+  /** Aligned with the title — the brand mark on 홈, nothing on the others. */
+  trailing?: ReactNode;
+  /** Floats over the content, just above the tab bar. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View style={{ flex: 1, backgroundColor: color.canvas }}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: insets.top + space.md,
+          paddingHorizontal: GUTTER,
+          /* `bottom: 0` is the top of the tab bar inside a tab screen, and the bar has already
+             cleared the home indicator — so the only thing to clear here is the action itself. */
+          paddingBottom: action ? 96 : space.section,
+          gap: space.xl,
+        }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 }}>
+          <Txt variant="display">{title}</Txt>
+          {trailing}
+        </View>
+
+        {children}
+      </ScrollView>
+
+      {action ? (
+        <View style={[{ position: 'absolute', left: GUTTER, right: GUTTER, bottom: space.md }, lift]}>{action}</View>
       ) : null}
     </View>
   );

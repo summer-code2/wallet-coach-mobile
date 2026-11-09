@@ -1,18 +1,17 @@
-import { useEffect } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
 import { ListGroup, Row } from '@/ui/List';
-import { Notice } from '@/ui/Notice';
+import { Empty } from '@/ui/Notice';
+import { TabPage } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
 import { WalletMark } from '@/ui/Brand';
 import { won } from '@/domain/format';
 import { UNCLASSIFIED } from '@/domain/summary';
 import { useSession } from '@/state/session';
-import { color, GUTTER, lift, radius, rest, space, TOUCH } from '@/theme/tokens';
-import { useCallback, useState } from 'react';
+import { color, radius, rest, space } from '@/theme/tokens';
 import { loadMemory, type CoachMemory } from '@/native/coach-memory';
 
 /**
@@ -25,8 +24,7 @@ import { loadMemory, type CoachMemory } from '@/native/coach-memory';
  * that it asks someone to do work before showing them anything.
  */
 export default function HomeRoute() {
-  const insets = useSafeAreaInsets();
-  const { summary, analysis, inPeriod, consult } = useSession();
+  const { summary, inPeriod, consult } = useSession();
   const [memory, setMemory] = useState<CoachMemory | null>(null);
 
   /* Re-read on focus: a plan recorded on the report screen should be visible the moment the user
@@ -46,21 +44,21 @@ export default function HomeRoute() {
   const widest = Math.max(...top.map((item) => item.total), 1);
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.canvas }}>
-      <ScrollView
-        contentContainerStyle={{
-          paddingTop: insets.top + space.md,
-          paddingHorizontal: GUTTER,
-          paddingBottom: 96 + insets.bottom,
-          gap: space.xl,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Txt variant="display">{summary?.period ? monthOf(summary.period.to) : '지갑 닫을 시간'}</Txt>
-          <WalletMark size={34} />
-        </View>
-
+    /* The title is the screen's name, not the product's. The brand is said once, on the splash;
+       repeating it here made a cold start print the same words twice before the user had done
+       anything. What a home screen owes its reader is which month they are looking at. */
+    <TabPage
+      title={summary?.period ? `${monthOf(summary.period.to)} 소비` : '내 소비'}
+      trailing={<WalletMark size={34} />}
+      action={
+        <Button
+          label={summary ? '내역 더 추가하기' : '내역 가져오기'}
+          full
+          onPress={() => router.push('/import/issuer')}
+        />
+      }
+    >
+      <>
         {summary ? (
           <>
             {/* 1 — the number they came for. Nothing competes with it. */}
@@ -135,27 +133,8 @@ export default function HomeRoute() {
         ) : (
           <EmptyHome />
         )}
-      </ScrollView>
-
-      {/* The one action, in the thumb zone, above the tab bar. */}
-      <View
-        style={[
-          {
-            position: 'absolute',
-            left: GUTTER,
-            right: GUTTER,
-            bottom: insets.bottom + 8,
-          },
-          lift,
-        ]}
-      >
-        <Button
-          label={summary ? '내역 더 추가하기' : '내역 가져오기'}
-          full
-          onPress={() => router.push('/import/issuer')}
-        />
-      </View>
-    </View>
+      </>
+    </TabPage>
   );
 }
 
@@ -179,12 +158,13 @@ function GoalCard({ goal }: { goal: NonNullable<CoachMemory['outcomes'][number]>
         {
           backgroundColor: color.surface,
           borderRadius: radius.xl,
-          borderWidth: 1,
-          borderColor: color.hairline,
           padding: space.lg,
           gap: space.md,
           opacity: pressed ? 0.85 : 1,
         },
+        /* No hairline: white on the grey ground is already a bounded object, and this card sits
+           between two other borderless surfaces. The whisper of a shadow is what separates it
+           from them. */
         rest,
       ]}
     >
@@ -220,39 +200,25 @@ function GoalCard({ goal }: { goal: NonNullable<CoachMemory['outcomes'][number]>
  */
 function EmptyHome() {
   return (
-    <View style={{ gap: space.xl, paddingTop: space.xl }}>
-      <View style={{ alignItems: 'center', gap: space.base, paddingVertical: space.xl }}>
-        <View
-          style={{
-            width: 96,
-            height: 96,
-            borderRadius: radius.xxl,
-            backgroundColor: color.pineSoft,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Icon name="camera" size={40} tint={color.pine} strokeWidth={1.5} />
-        </View>
-        <Txt variant="title" center>
-          내역을 올려주세요
-        </Txt>
-        <Txt variant="read" tone="muted" center style={{ maxWidth: 280 }}>
-          카드사 앱 이용내역을 캡처해서 고르기만 하면 됩니다.
-        </Txt>
-      </View>
-
-      <ListGroup label="무엇을 할 수 있나요">
-        <Row icon="chart" title="어디에 얼마를 썼는지" detail="가맹점·시간까지 건별로 보여드려요" />
-        <Row icon="chat" title="줄일 곳 한 가지" detail="코치 네 명이 토론해서 횟수와 금액까지 정합니다" />
-        <Row icon="lock" title="내 정보는 안전하게" detail="사진을 보낼 때마다 따로 여쭤봅니다" />
-      </ListGroup>
-
-      <Notice
-        tone="quiet"
-        title="앱 소개를 다시 보시려면"
-        detail="「내 정보」 → 앱 소개 다시 보기에서 처음 화면 3장을 언제든 다시 볼 수 있어요."
+    <View style={{ gap: space.xl }}>
+      <Empty
+        icon="camera"
+        tone="invite"
+        title="내역을 올려주세요"
+        detail="카드사 앱 이용내역을 캡처해서 고르기만 하면 됩니다."
       />
+
+      {/*
+        Three rows, and nothing else. This used to carry a fourth block explaining where to find
+        the introduction again — a note about the app's own menus, on the one screen whose entire
+        job is to get a first file uploaded. It lives in 내 정보, where someone looking for it
+        would actually go.
+      */}
+      <ListGroup label="무엇을 해드리나요">
+        <Row icon="chart" title="어디에 얼마를 썼는지" detail="가맹점과 시간까지 건별로 정리해 드려요" />
+        <Row icon="chat" title="줄일 곳 한 가지" detail="몇 번 줄이면 얼마가 남는지까지 정해 드려요" />
+        <Row icon="lock" title="내역은 이 폰에" detail="사진을 보내야 할 때마다 따로 여쭤봅니다" />
+      </ListGroup>
     </View>
   );
 }
