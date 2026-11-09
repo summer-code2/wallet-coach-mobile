@@ -425,6 +425,27 @@ function AgentTurn({
         {entry.fallbackReason ? <Tag text="규칙 기반" tone="clay" /> : null}
       </View>
 
+      {/*
+        What this coach looked up before speaking.
+
+        Above the message because that is the order it happened in, and because it is the thing
+        that makes the turn an agent's rather than a prompt's: the role chose these, the server
+        ran them, and this list is the server's record of it — not a claim the model made about
+        its own diligence.
+      */}
+      {entry.lookups?.length ? (
+        <View style={{ gap: 3, paddingLeft: space.xs }}>
+          {entry.lookups.map((lookup, position) => (
+            <View key={position} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 4, height: 4, borderRadius: radius.pill, backgroundColor: skin.fg, opacity: 0.6 }} />
+              <Txt variant="micro" tone="faint" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {lookup.label}
+              </Txt>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       <View
         style={{
           backgroundColor: color.surface,

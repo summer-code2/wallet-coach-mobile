@@ -224,6 +224,14 @@ export type Entry = {
   revision?: Revision;
   /** 전략가 and 코치 attach a priced plan. Money is always computed, never returned by a model. */
   plan?: Plan;
+  /**
+   * The lookups this agent ran before answering, in order.
+   *
+   * Present only on the model path, and shown to the user. It is the evidence that the role
+   * chose its own evidence: "분석가가 카페 소비 패턴을 조회" is a thing that happened, recorded
+   * by the code that ran it, not a claim the model made about itself.
+   */
+  lookups?: { name: string; label: string }[];
   /** Set when this entry came from the rule-based path instead of the model. Always shown. */
   fallbackReason?: string;
   /**

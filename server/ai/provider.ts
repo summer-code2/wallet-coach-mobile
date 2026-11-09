@@ -256,18 +256,32 @@ export function buildRequestBody(
   user: string,
   /** A per-request narrowing of the job's schema — see `analystSchemaFor`. */
   schema?: Record<string, unknown>,
+  /**
+   * Overrides for a turn that is not a single prompt-and-reply.
+   *
+   * `callAgent` runs a tool loop, so it carries its own growing message list and needs the
+   * tool definitions attached. Everything else — the model, the token-limit parameter name,
+   * whether temperature may be sent, the enforced schema — stays decided here, which is the
+   * whole reason this function exists.
+   */
+  override?: { messages?: Record<string, unknown>[]; tools?: unknown[]; tool_choice?: unknown },
 ): { body: string; model: ModelKey } {
   const config = jobConfig(job);
   const spec = specOf(config.model);
 
   const request: Record<string, unknown> = {
     model: spec.id,
-    messages: [
+    messages: override?.messages ?? [
       { role: 'system', content: system },
       { role: 'user', content: user },
     ],
     [spec.tokenLimitParam]: config.maxOutputTokens,
   };
+
+  if (override?.tools?.length) {
+    request.tools = override.tools;
+    request.tool_choice = override.tool_choice ?? 'auto';
+  }
 
   if (spec.supportsTemperature) request.temperature = config.temperature;
   if (spec.supportsReasoningEffort) request.reasoning_effort = config.reasoningEffort;

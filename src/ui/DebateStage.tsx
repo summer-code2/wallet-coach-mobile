@@ -111,13 +111,15 @@ function narrate(view: DebateView): { lead: string; detail?: string } {
   }
 
   if (busy && active) {
+    /* Each role is described by what it is doing *to the data*, because that is now literally
+       what happens: the turn opens by querying this month, not by composing a sentence. */
     const job: Record<Role, string> = {
-      분석가: '내역에서 눈에 띄는 점을 찾는 중',
+      분석가: '내역을 뒤져보는 중',
       전략가: '줄일 행동을 숫자로 짜는 중',
-      검토관: '제안이 내역과 맞는지 대조하는 중',
+      검토관: '제안을 내역과 대조하는 중',
       코치: '최종 계획을 정리하는 중',
     };
-    return { lead: `${active}가 말하고 있어요`, detail: job[active] };
+    return { lead: `${active}가 살펴보고 있어요`, detail: job[active] };
   }
 
   return { lead: '토론 중이에요' };

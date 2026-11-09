@@ -3,24 +3,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /**
  * The repair attempt and the path to the rule-based fallback.
  *
- * `callJson` is mocked, so nothing here reaches the network and nothing costs money. What is
+ * `callAgent` is mocked, so nothing here reaches the network and nothing costs money. What is
  * being tested is the decision: which failures are worth asking again about, what the model is
  * told on the second ask, and what the user is shown when both attempts fail.
+ *
+ * It mocks the agent rather than the raw completion because that is now the orchestrator's one
+ * entry point — a turn is a tool loop, and whether it ran one lookup or three is the loop's
+ * business, not this file's. The retry contract is unchanged by that and is what is pinned here.
  */
 
-const callJson = vi.fn();
+const callAgent = vi.fn();
 const getAiStatus = vi.fn(() => ({ ready: true }));
 
 class AiError extends Error {}
 class AiShapeError extends AiError {}
 
 vi.mock('../server/ai/provider', () => ({
-  callJson,
   getAiStatus,
   AiError,
   AiShapeError,
   schemaInstruction: () => 'SCHEMA',
 }));
+
+vi.mock('../server/ai/agent', () => ({ callAgent }));
+vi.mock('../server/ai/tools', () => ({ toolInstruction: () => 'TOOLS' }));
 
 vi.mock('../server/ai/trace', () => ({ appendTrace: vi.fn() }));
 
@@ -62,20 +68,20 @@ const goodAnalyst = {
   options: ['출근길에', '사람 만날 때'],
 };
 
-const systemPromptOf = (call: number) => callJson.mock.calls[call][0].system as string;
+const systemPromptOf = (call: number) => callAgent.mock.calls[call][0].system as string;
 
 beforeEach(() => {
-  callJson.mockReset();
+  callAgent.mockReset();
   getAiStatus.mockReturnValue({ ready: true });
 });
 
 describe('a turn that validates first time', () => {
   it('makes exactly one call and carries no system note', async () => {
-    callJson.mockResolvedValueOnce({ data: goodAnalyst, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: goodAnalyst, meta });
 
     const result = await runTurn({ facts, entries: [] });
 
-    expect(callJson).toHaveBeenCalledTimes(1);
+    expect(callAgent).toHaveBeenCalledTimes(1);
     expect(result.entry.speaker).toBe('분석가');
     expect(result.entry.note).toBeUndefined();
     expect(result.entry.fallbackReason).toBeUndefined();
@@ -86,12 +92,12 @@ describe('a turn that validates first time', () => {
 describe('the repair attempt', () => {
   it('asks again once when the answer fails validation, and says what was wrong', async () => {
     // A message is required; an empty one is a shape failure the model can fix.
-    callJson.mockResolvedValueOnce({ data: { ...goodAnalyst, message: '' }, meta });
-    callJson.mockResolvedValueOnce({ data: goodAnalyst, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: { ...goodAnalyst, message: '' }, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: goodAnalyst, meta });
 
     const result = await runTurn({ facts, entries: [] });
 
-    expect(callJson).toHaveBeenCalledTimes(2);
+    expect(callAgent).toHaveBeenCalledTimes(2);
     // The validator's own complaint is handed back verbatim, naming the field.
     expect(systemPromptOf(1)).toContain('분석가.message');
     expect(systemPromptOf(1)).toContain('직전 응답이 시스템 검증에서 거부되었습니다');
@@ -99,8 +105,8 @@ describe('the repair attempt', () => {
   });
 
   it('tells the user the first answer was rejected', async () => {
-    callJson.mockResolvedValueOnce({ data: { ...goodAnalyst, message: '' }, meta });
-    callJson.mockResolvedValueOnce({ data: goodAnalyst, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: { ...goodAnalyst, message: '' }, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: goodAnalyst, meta });
 
     const result = await runTurn({ facts, entries: [] });
     expect(result.entry.note).toContain('한 번 더 물어');
@@ -111,12 +117,12 @@ describe('the repair attempt', () => {
       ...goodAnalyst,
       finding: { category: '카페', observation: '카페를 29번 쓰셨어요.' },
     };
-    callJson.mockResolvedValueOnce({ data: invented, meta });
-    callJson.mockResolvedValueOnce({ data: goodAnalyst, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: invented, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: goodAnalyst, meta });
 
     const result = await runTurn({ facts, entries: [] });
 
-    expect(callJson).toHaveBeenCalledTimes(2);
+    expect(callAgent).toHaveBeenCalledTimes(2);
     expect(systemPromptOf(1)).toContain('29');
     expect(result.entry.finding?.observation).toContain('16번');
   });
@@ -141,60 +147,60 @@ describe('the repair attempt', () => {
     };
     const workable = { ...tooOften, cadence: 'month', action: '월 2회 배달 줄이기', frequency: 2 };
 
-    callJson.mockResolvedValueOnce({ data: tooOften, meta });
-    callJson.mockResolvedValueOnce({ data: workable, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: tooOften, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: workable, meta });
 
     const result = await runTurn({ facts, entries });
 
-    expect(callJson).toHaveBeenCalledTimes(2);
+    expect(callAgent).toHaveBeenCalledTimes(2);
     expect(systemPromptOf(1)).toContain('직전 응답이 시스템 검증에서 거부되었습니다');
     expect(result.entry.plan?.frequency).toBe(2);
     expect(result.entry.fallbackReason).toBeUndefined();
   });
 
   it('asks again when the reply was cut off', async () => {
-    callJson.mockRejectedValueOnce(new AiShapeError('AI 응답이 중간에 잘렸습니다 (출력 1200 / 상한 1200).'));
-    callJson.mockResolvedValueOnce({ data: goodAnalyst, meta });
+    callAgent.mockRejectedValueOnce(new AiShapeError('AI 응답이 중간에 잘렸습니다 (출력 1200 / 상한 1200).'));
+    callAgent.mockResolvedValueOnce({ lookups: [], data: goodAnalyst, meta });
 
     const result = await runTurn({ facts, entries: [] });
-    expect(callJson).toHaveBeenCalledTimes(2);
+    expect(callAgent).toHaveBeenCalledTimes(2);
     expect(result.entry.fallbackReason).toBeUndefined();
   });
 });
 
 describe('what is never retried', () => {
   it('does not retry a connection failure', async () => {
-    callJson.mockRejectedValueOnce(new AiError('AI 서버에 연결하지 못했습니다.'));
+    callAgent.mockRejectedValueOnce(new AiError('AI 서버에 연결하지 못했습니다.'));
 
     const result = await runTurn({ facts, entries: [] });
 
-    expect(callJson).toHaveBeenCalledTimes(1);
+    expect(callAgent).toHaveBeenCalledTimes(1);
     expect(result.entry.fallbackReason).toContain('AI 호출이 실패해');
     expect(result.waitingFor).toBe('done');
   });
 
   it('does not call the model at all without consent', async () => {
     const result = await runTurn({ facts: { ...facts, consent: false }, entries: [] });
-    expect(callJson).not.toHaveBeenCalled();
+    expect(callAgent).not.toHaveBeenCalled();
     expect(result.entry.fallbackReason).toContain('동의하지 않아');
   });
 
   it('does not call the model when the budget is spent', async () => {
     getAiStatus.mockReturnValue({ ready: false });
     const result = await runTurn({ facts, entries: [] });
-    expect(callJson).not.toHaveBeenCalled();
+    expect(callAgent).not.toHaveBeenCalled();
     expect(result.entry.fallbackReason).toContain('예산');
   });
 });
 
 describe('when both attempts fail', () => {
   it('falls back and says the retry was tried', async () => {
-    callJson.mockResolvedValueOnce({ data: { ...goodAnalyst, message: '' }, meta });
-    callJson.mockResolvedValueOnce({ data: { ...goodAnalyst, message: '' }, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: { ...goodAnalyst, message: '' }, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: { ...goodAnalyst, message: '' }, meta });
 
     const result = await runTurn({ facts, entries: [] });
 
-    expect(callJson).toHaveBeenCalledTimes(2);
+    expect(callAgent).toHaveBeenCalledTimes(2);
     expect(result.entry.fallbackReason).toContain('한 번 더 물어봤지만');
     // The fallback is never dressed up as an agent discussion.
     expect(result.entry.speaker).toBe('코치');
@@ -203,7 +209,7 @@ describe('when both attempts fail', () => {
   });
 
   it('still produces a usable plan from the rules alone', async () => {
-    callJson.mockRejectedValue(new AiError('nope'));
+    callAgent.mockRejectedValue(new AiError('nope'));
     const result = await runTurn({ facts, entries: [] });
     expect(result.entry.plan?.category).toBeDefined();
     // Money on the fallback path is computed the same way as everywhere else.
@@ -213,8 +219,8 @@ describe('when both attempts fail', () => {
 
 describe('the model each role is asked', () => {
   it('routes the turn to the job matching the speaking role', async () => {
-    callJson.mockResolvedValueOnce({ data: goodAnalyst, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: goodAnalyst, meta });
     await runTurn({ facts, entries: [] });
-    expect(callJson.mock.calls[0][0].job).toBe('분석가');
+    expect(callAgent.mock.calls[0][0].job).toBe('분석가');
   });
 });

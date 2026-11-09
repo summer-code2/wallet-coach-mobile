@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { cadenceLabel, planDiff, priced, samePlan, type Plan, type Proposal } from '../../src/domain/plan';
 import { won } from '../../src/domain/format';
-import { AiError, AiShapeError, callJson, getAiStatus, schemaInstruction } from '../ai/provider';
+import { AiError, AiShapeError, getAiStatus, schemaInstruction } from '../ai/provider';
+import { callAgent } from '../ai/agent';
+import { toolInstruction } from '../ai/tools';
 import { analystSchemaFor } from '../ai/schemas';
 import { appendTrace } from '../ai/trace';
 import { GroundingError } from '../../src/domain/agents/bounds';
@@ -284,19 +286,28 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
    * what was wrong — a plan whose frequency exceeded the observed rate, yes; a budget ceiling, no.
    */
   const attempt = async (extraText: string, repaired: boolean): Promise<TurnResult> => {
-    const { data, meta } = await callJson({
+    const { data, meta, lookups } = await callAgent({
       job: role,
-      system: buildSystemPrompt(role, facts, extraText, schemaInstruction(role, SCHEMA_BY_ROLE[role])),
+      system: buildSystemPrompt(
+        role,
+        facts,
+        /* The lookups are described in the system prompt rather than the payload, because they
+           are part of what this role *is* — a coach that checks before it speaks — not part of
+           this particular month's data. */
+        [toolInstruction(role), extraText].filter(Boolean).join(' '),
+        schemaInstruction(role, SCHEMA_BY_ROLE[role]),
+      ),
       user: JSON.stringify(payload),
+      facts,
       /* The analyst's finding category is pinned to this user's own categories, because prose
          could not hold it: see `analystSchemaFor`. */
       ...(role === '분석가'
         ? { schema: analystSchemaFor(facts.categories.map((item) => item.category)) ?? undefined }
         : {}),
     });
-    appendTrace({ runId, step, role, event: 'response', output: data, meta, repaired });
+    appendTrace({ runId, step, role, event: 'response', output: data, meta, repaired, lookups });
 
-    const entry: Entry = { speaker: role, message: '', meta };
+    const entry: Entry = { speaker: role, message: '', meta, ...(lookups.length ? { lookups } : {}) };
     let report: Report | undefined;
     let wantsUser = false;
     /** Corrections the system had to make to this turn. Collected, because more than one can apply. */
