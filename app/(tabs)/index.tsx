@@ -52,11 +52,7 @@ export default function HomeRoute() {
       title={summary?.period ? `${monthOf(summary.period.to)} 소비` : '내 소비'}
       trailing={<WalletMark size={34} />}
       action={
-        <Button
-          label={summary ? '내역 더 추가하기' : '내역 가져오기'}
-          full
-          onPress={() => router.push('/import/issuer')}
-        />
+        summary ? <Button label="내역 더 추가하기" full onPress={() => router.push('/import/issuer')} /> : undefined
       }
     >
       <>
@@ -240,13 +236,23 @@ function EmptyHome() {
         detail="코치 네 명이 상의해서 줄일 곳 한 가지를 정해드려요."
       />
 
-      {/* Secondary, not primary: the real statement is still the point, this is the way to find
-          out whether the point is worth the trip. */}
+      {/*
+        Two ways in that ask for nothing, above the one that asks for a statement.
+
+        The statement is still the better input and the pinned button below still asks for it.
+        But in Korea every route to one starts at a card company's login screen, and a stranger
+        handed a link will not go there to find out whether this is worth anything. Three
+        answers is enough for the consultation to run — see domain/quickstart.ts — so that is
+        the door, and the example is for people who will not even answer three questions.
+      */}
       <View style={{ gap: space.sm }}>
-        <Button kind="secondary" label="예시로 먼저 둘러보기" full busy={busy} onPress={browseExample} />
+        <Button label="3가지만 답하고 시작하기" full onPress={() => router.push('/quick')} />
         <Txt variant="micro" tone="faint" center>
-          만들어 둔 한 달치 예시 내역으로 분석과 코칭을 그대로 볼 수 있어요.
+          카드 내역 없이, 대략만 고르면 코치가 줄일 곳을 찾아드려요.
         </Txt>
+        <View style={{ height: space.xs }} />
+        <Button kind="secondary" label="예시로 먼저 둘러보기" full busy={busy} onPress={browseExample} />
+        <Button kind="ghost" label="카드 내역 직접 올리기" full onPress={() => router.push('/import/issuer')} />
         {error ? (
           <Txt variant="micro" tone="clay" center>
             {error}

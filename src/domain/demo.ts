@@ -1,4 +1,5 @@
 import type { ParseResult, SourceFile } from './parse-file';
+import { QUICKSTART_FILE_NAME } from './quickstart';
 
 /**
  * A statement to look around with, for someone who has not brought their own.
@@ -165,3 +166,15 @@ export function demoStatementFile(): SourceFile {
  */
 export const isDemoData = (parsed: ParseResult | null): boolean =>
   Boolean(parsed?.files.includes(DEMO_FILE_NAME));
+
+/**
+ * Whether the figures on screen are anybody's actual spending.
+ *
+ * Two things are not: the example statement, and a month estimated from three answers. They are
+ * different in origin and identical in what they oblige the interface to do — every screen that
+ * says 이 기간에 쓴 돈 has to be prevented from saying it about numbers nobody paid. Asking the
+ * loaded data rather than tracking a flag is what keeps that true through an import that
+ * replaces one with the other.
+ */
+export const isEstimatedData = (parsed: ParseResult | null): boolean =>
+  isDemoData(parsed) || Boolean(parsed?.files.includes(QUICKSTART_FILE_NAME));

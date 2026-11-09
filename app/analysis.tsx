@@ -16,7 +16,7 @@ import { RankedBars } from '@/ui/charts/RankedBars';
 import { IncomeSplit, TimeBands } from '@/ui/charts/TimeBands';
 import { SwitchRow, TransactionList } from '@/ui/TransactionList';
 import { ROLES } from '@/domain/agents/types';
-import { isDemoData } from '@/domain/demo';
+import { isDemoData, isEstimatedData } from '@/domain/demo';
 import { won } from '@/domain/format';
 import { useSession } from '@/state/session';
 import { space } from '@/theme/tokens';
@@ -131,12 +131,16 @@ export default function AnalysisRoute() {
           as theirs. Read from the loaded data rather than from a flag, so it cannot linger after
           a real import or go missing during a demo.
         */}
-        {isDemoData(parsed) ? (
+        {isEstimatedData(parsed) ? (
           <Notice
             tone="amber"
             glyph="🧪"
-            title="예시 내역이에요. 실제 소비가 아닙니다"
-            detail="코칭까지 그대로 돌아갑니다. 내 내역은 아래 코치와 상담을 거친 뒤 올려도 돼요."
+            title={isDemoData(parsed) ? '예시 내역이에요. 실제 소비가 아닙니다' : '답변으로 추정한 금액이에요'}
+            detail={
+              isDemoData(parsed)
+                ? '코칭까지 그대로 돌아갑니다. 내 내역은 아래 코치와 상담을 거친 뒤 올려도 돼요.'
+                : '실제 결제 내역이 아니라 고르신 빈도로 계산한 금액입니다. 코칭은 그대로 돌아가요.'
+            }
           />
         ) : null}
 
@@ -368,13 +372,13 @@ export default function AnalysisRoute() {
           <SwitchRow
             tone="quiet"
             title={
-              isDemoData(parsed)
-                ? '예시 내역이라 보낼 개인정보가 없어요'
+              isEstimatedData(parsed)
+                ? '보낼 개인정보가 없어요'
                 : '상담을 위해 카테고리 합계를 보내는 데 동의합니다'
             }
             detail={
-              isDemoData(parsed)
-                ? '만들어 둔 숫자라 그대로 상담을 시작할 수 있어요. 끄면 AI 없이 규칙으로만 계산합니다.'
+              isEstimatedData(parsed)
+                ? '추정한 숫자라 그대로 상담을 시작할 수 있어요. 끄면 AI 없이 규칙으로만 계산합니다.'
                 : `보냄 · 카테고리 이름·합계·횟수·요일 분포와 대화
 안 보냄 · 가맹점명·카드번호·개별 거래·날짜`
             }

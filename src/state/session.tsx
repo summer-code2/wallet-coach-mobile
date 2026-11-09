@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { groupMerchants, type MerchantGroup } from '@/domain/cleanup';
 import { isDemoData } from '@/domain/demo';
+import { QUICKSTART_FILE_NAME } from '@/domain/quickstart';
 import { dailyTotals, type DayTotal } from '@/domain/daily';
 import { monthlyTotals, unitSpread, weekdayDistribution } from '@/domain/distribution';
 import {
@@ -507,6 +508,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setProblems([]);
       setMapping(null);
       setImportCaveats(source.caveats ?? []);
+      /*
+        A month estimated from three answers carries nothing the user has not just typed: the
+        totals sent to the coaches are arithmetic on the frequencies they chose a screen ago.
+        Leaving the switch off there protects nothing and costs them the consultation, which is
+        the only reason they answered. A real import never passes through here.
+      */
+      if (source.files.includes(QUICKSTART_FILE_NAME)) setConsent(true);
       setParsed({
         transactions: [...transactions].sort((a, b) => a.date.localeCompare(b.date)),
         skipped: [],
