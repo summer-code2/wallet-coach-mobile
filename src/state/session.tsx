@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { groupMerchants, type MerchantGroup } from '@/domain/cleanup';
+import { isDemoData } from '@/domain/demo';
 import { dailyTotals, type DayTotal } from '@/domain/daily';
 import { monthlyTotals, unitSpread, weekdayDistribution } from '@/domain/distribution';
 import {
@@ -435,6 +436,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setProblems(failed);
     setError('');
     setMapping(null);
+
+    /*
+      The example statement arrives already consented to.
+
+      This switch defaults to off, and it must: sending somebody's spending anywhere is theirs to
+      agree to, once they know what goes. The example is the one case where that reasoning does
+      not apply — the rows are invented, belong to nobody, and there is no one to ask. Leaving it
+      off there protects no one and costs the visitor the only thing they came to see: the
+      consultation quietly degrades to its single rule-based turn, which is indistinguishable
+      from the feature being broken.
+
+      Only ever set true, and only for the example. A real import leaves whatever the person
+      chose exactly as they chose it.
+    */
+    if (isDemoData(merged)) setConsent(true);
+
     return { kind: 'ready' };
   }, []);
 

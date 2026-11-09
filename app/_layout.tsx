@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import { Animated, Easing, Platform, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -25,6 +25,31 @@ SplashScreen.preventAutoHideAsync().catch(() => {
  * to carry a progress indicator, a period summary and a one-handed back target is a layout, not
  * a title string.
  */
+/**
+ * The phone-shaped frame, and the desk it sits on.
+ *
+ * Every screen in here is laid out for a thumb: one column, a title, an action bar across the
+ * bottom. Given a 1500px browser window that column stretches to fill it — a settings row a
+ * metre wide with its chevron at the far edge, and a pool of empty grey where the content should
+ * be. It does not read as a phone app being viewed on a desktop; it reads as a broken page.
+ *
+ * So on the web the app keeps a phone's width and sits centred on a slightly darker ground. The
+ * bars pinned inside it (see ui/Screen) are positioned against this frame, not the window, so
+ * they come along. On a phone — where the window already *is* this width — both styles collapse
+ * to what was here before, and nothing changes.
+ */
+const PHONE_WIDTH = 480;
+
+const PAGE =
+  Platform.OS === 'web'
+    ? ({ flex: 1, backgroundColor: color.sunken, alignItems: 'center' } as const)
+    : ({ flex: 1, backgroundColor: color.canvas } as const);
+
+const APP =
+  Platform.OS === 'web'
+    ? ({ flex: 1, width: '100%', maxWidth: PHONE_WIDTH, backgroundColor: color.canvas } as const)
+    : ({ flex: 1 } as const);
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
@@ -35,9 +60,11 @@ export default function RootLayout() {
           {/* The import flow's own state wraps the session rather than living inside it: an
               abandoned import must leave no trace in the analysis. */}
           <ImportProvider>
-            <View style={{ flex: 1, backgroundColor: color.canvas }}>
-              <StatusBar style="dark" />
-              <Gate />
+            <View style={PAGE}>
+              <View style={APP}>
+                <StatusBar style="dark" />
+                <Gate />
+              </View>
             </View>
           </ImportProvider>
         </SessionProvider>

@@ -8,6 +8,7 @@ import { Empty } from '@/ui/Notice';
 import { TabPage } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
 import { WalletMark } from '@/ui/Brand';
+import { demoStatementFile } from '@/domain/demo';
 import { won } from '@/domain/format';
 import { UNCLASSIFIED } from '@/domain/summary';
 import { useSession } from '@/state/session';
@@ -199,6 +200,28 @@ function GoalCard({ goal }: { goal: NonNullable<CoachMemory['outcomes'][number]>
  * what to do and make it one tap.
  */
 function EmptyHome() {
+  const { ingest } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  /*
+    The way in for someone who has not brought a statement.
+
+    Before this, the only thing a first-time visitor could do was leave and go capture their card
+    app — which is a reasonable ask of someone who already wants the app, and far too much of
+    someone still deciding whether to care. The example runs the real path end to end (see
+    src/domain/demo.ts), so what they look around is the actual product, not a picture of it.
+  */
+  const browseExample = async () => {
+    setBusy(true);
+    setError('');
+    const settled = await ingest([demoStatementFile()]);
+    setBusy(false);
+    if (settled.kind === 'ready') router.push('/analysis');
+    else if (settled.kind === 'mapping') router.push('/mapping');
+    else if (settled.kind === 'error') setError(settled.message);
+  };
+
   return (
     <View style={{ gap: space.xl }}>
       <Empty
@@ -207,6 +230,20 @@ function EmptyHome() {
         title="내역을 올려주세요"
         detail="카드사 앱 이용내역을 캡처해서 고르기만 하면 됩니다."
       />
+
+      {/* Secondary, not primary: the real statement is still the point, this is the way to find
+          out whether the point is worth the trip. */}
+      <View style={{ gap: space.sm }}>
+        <Button kind="secondary" label="예시로 먼저 둘러보기" full busy={busy} onPress={browseExample} />
+        <Txt variant="micro" tone="faint" center>
+          만들어 둔 한 달치 예시 내역으로 분석과 코칭을 그대로 볼 수 있어요.
+        </Txt>
+        {error ? (
+          <Txt variant="micro" tone="clay" center>
+            {error}
+          </Txt>
+        ) : null}
+      </View>
 
       {/*
         Three rows, and nothing else. This used to carry a fourth block explaining where to find

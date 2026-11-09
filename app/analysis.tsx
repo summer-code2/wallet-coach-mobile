@@ -16,6 +16,7 @@ import { RankedBars } from '@/ui/charts/RankedBars';
 import { IncomeSplit, TimeBands } from '@/ui/charts/TimeBands';
 import { SwitchRow, TransactionList } from '@/ui/TransactionList';
 import { ROLES } from '@/domain/agents/types';
+import { isDemoData } from '@/domain/demo';
 import { won } from '@/domain/format';
 import { useSession } from '@/state/session';
 import { space } from '@/theme/tokens';
@@ -121,6 +122,31 @@ export default function AnalysisRoute() {
       />
 
       <Screen action={<Button label="코치와 상담 시작하기" full onPress={startConsult} />}>
+        {/*
+          0 — whose money this is.
+
+          Every figure below is real arithmetic on real rows, which is exactly why the example
+          needs saying out loud: the screen is indistinguishable from one built on the reader's
+          own statement, and it would be a small betrayal to let someone read "이 기간에 쓴 돈"
+          as theirs. Read from the loaded data rather than from a flag, so it cannot linger after
+          a real import or go missing during a demo.
+        */}
+        {isDemoData(parsed) ? (
+          <Notice
+            tone="amber"
+            glyph="🧪"
+            title="예시 내역으로 보고 있어요"
+            detail="실제 소비가 아니라 둘러보시라고 만들어 둔 한 달치입니다. 코칭까지 그대로 돌아가요."
+            action={
+              <Button
+                label="내 내역 가져오기"
+                kind="secondary"
+                onPress={() => router.push('/import/issuer')}
+              />
+            }
+          />
+        ) : null}
+
         {/* 1 — how much. One figure, nothing competing with it. */}
         <Panel>
           <Figure
@@ -300,11 +326,21 @@ export default function AnalysisRoute() {
           {/* The label says what is sent and to what end. It used to say "외부 AI에 보내는 데
               동의합니다", which names the vendor category rather than the act — and left the
               reader to work out that the thing being bought with it is the consultation. */}
+          {/* On the example the switch is already on, and the label has to say why rather than
+              leave someone wondering what they agreed to while they were not looking. */}
           <SwitchRow
             tone="quiet"
-            title="상담을 위해 카테고리 합계를 보내는 데 동의합니다"
-            detail="보냄 · 카테고리 이름·합계·횟수·요일 분포와 대화
-안 보냄 · 가맹점명·카드번호·개별 거래·날짜"
+            title={
+              isDemoData(parsed)
+                ? '예시 내역이라 보낼 개인정보가 없어요'
+                : '상담을 위해 카테고리 합계를 보내는 데 동의합니다'
+            }
+            detail={
+              isDemoData(parsed)
+                ? '만들어 둔 숫자라 그대로 상담을 시작할 수 있어요. 끄면 AI 없이 규칙으로만 계산합니다.'
+                : `보냄 · 카테고리 이름·합계·횟수·요일 분포와 대화
+안 보냄 · 가맹점명·카드번호·개별 거래·날짜`
+            }
             value={consent}
             onChange={setConsent}
           />
