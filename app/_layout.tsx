@@ -106,19 +106,32 @@ const SPLASH_FADE_MS = 260;
 
 function BrandSplash({ onDone, ready }: { onDone: () => void; ready: boolean }) {
   const fade = useRef0();
+  /** Whether the brand has had its beat. Starts counting on mount, not on readiness. */
+  const [beatDone, setBeatDone] = useState(false);
+
+  /*
+    The beat runs *alongside* the launch work rather than after it.
+
+    This timer used to start when `ready` flipped, so the splash lasted however long reading
+    storage took, plus the full beat, plus the fade — the two costs stacked, and lengthening the
+    beat to 1.5s lengthened every launch by exactly that. Started on mount, the beat is a floor
+    rather than an addition: on a slow launch it has already elapsed by the time the app is
+    ready and costs nothing, and on a fast one it still holds the mark long enough to read.
+  */
+  useEffect(() => {
+    const timer = setTimeout(() => setBeatDone(true), SPLASH_BEAT_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    if (!ready) return;
-    const timer = setTimeout(() => {
-      Animated.timing(fade, {
-        toValue: 0,
-        duration: SPLASH_FADE_MS,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }).start(onDone);
-    }, SPLASH_BEAT_MS);
-    return () => clearTimeout(timer);
-  }, [ready, fade, onDone]);
+    if (!ready || !beatDone) return;
+    Animated.timing(fade, {
+      toValue: 0,
+      duration: SPLASH_FADE_MS,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start(onDone);
+  }, [ready, beatDone, fade, onDone]);
 
   return (
     <Animated.View

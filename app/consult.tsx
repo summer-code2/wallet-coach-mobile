@@ -5,7 +5,7 @@ import { Button, LinkButton } from '@/ui/Button';
 import { Chip, ChipRow } from '@/ui/Chip';
 import { Disclosure } from '@/ui/Disclosure';
 import { Field } from '@/ui/Field';
-import { Tag } from '@/ui/Figure';
+import { Pair, Tag } from '@/ui/Figure';
 import { Notice } from '@/ui/Notice';
 import { KeyboardScreen, Screen, type ScrollHandle } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
@@ -44,7 +44,7 @@ import { color, GUTTER, radius, space } from '@/theme/tokens';
  * rules rather than from a model. Those change what the advice is worth.
  */
 export default function ConsultRoute() {
-  const { consult, summary, inPeriod } = useSession();
+  const { consult, summary, inPeriod, consent, setConsent, ai } = useSession();
   const [draft, setDraft] = useState('');
   const [progressOpen, setProgressOpen] = useState(false);
   const scroller = useRef<ScrollHandle | null>(null);
@@ -70,13 +70,27 @@ export default function ConsultRoute() {
     return () => clearTimeout(timer);
   }, [consult.entries.length, consult.busy, myTurnPending]);
 
-  // Opening this screen is what starts the consultation; a reopen must not start a second one.
-  /* Depends on the function, not on the controller object: the session context rebuilds that
-     object on every render, and depending on it ran this effect — and the opening request —
-     over and over. */
+  /**
+   * Nothing starts until the question of consent is settled.
+   *
+   * It used to start on arrival regardless. Without consent the server has no model to call, so
+   * the whole consultation collapsed to a single rule-based coach turn — correct, honestly
+   * labelled, and indistinguishable to the user from the four-role debate simply not working.
+   * That is what "네 명의 에이전트들이 하나씩 얘기하는 기능이 빠진 것 같아" was: not a missing
+   * feature, a screen that quietly delivered the lesser version of itself.
+   *
+   * So the choice is made here, in front of the thing it decides, and `armed` is what the user
+   * tapping either button sets.
+   */
+  const [armed, setArmed] = useState(consent);
+
   useEffect(() => {
+    if (!armed) return;
+    /* Depends on the function, not on the controller object: the session context rebuilds that
+       object on every render, and depending on it ran this effect — and the opening request —
+       over and over. */
     consult.start();
-  }, [consult.start]);
+  }, [armed, consult.start]);
 
   /* Who answered whom, derived once per turn rather than re-walked inside every card. */
   const answers = useMemo(() => {
@@ -130,6 +144,17 @@ export default function ConsultRoute() {
         }}
         action={finished ? <Button label="진단 리포트 보기" full onPress={() => router.push('/report')} /> : undefined}
       >
+        {!armed ? (
+          <ConsentGate
+            ready={Boolean(ai?.ready)}
+            onAgree={() => {
+              setConsent(true);
+              setArmed(true);
+            }}
+            onDecline={() => setArmed(true)}
+          />
+        ) : null}
+
         {consult.entries.map((entry, index) =>
           entry.speaker === 'user' ? (
             <UserTurn key={index} message={entry.message} />
@@ -198,6 +223,60 @@ export default function ConsultRoute() {
         />
       </Screen>
     </KeyboardScreen>
+  );
+}
+
+/**
+ * The one question that has to be answered before four coaches can argue.
+ *
+ * Phrased as what happens rather than as a permission: "네 명이 토론하려면" is the reason the
+ * switch exists, and a consent notice that leads with the legal shape of the thing is a consent
+ * notice nobody reads. Declining is a real option and says plainly what it gets you, because a
+ * decline dressed as a dead end is a decline nobody trusts.
+ */
+function ConsentGate({
+  ready,
+  onAgree,
+  onDecline,
+}: {
+  ready: boolean;
+  onAgree: () => void;
+  onDecline: () => void;
+}) {
+  return (
+    <View
+      style={{
+        backgroundColor: color.surface,
+        borderRadius: radius.lg,
+        borderWidth: 1.5,
+        borderColor: color.brandEdge,
+        padding: space.lg,
+        gap: space.base,
+      }}
+    >
+      <View style={{ gap: space.xs }}>
+        <Txt variant="title">네 명이 토론하려면{'\n'}동의가 필요해요</Txt>
+        <Txt variant="body" tone="muted">
+          분석가·전략가·검토관·코치가 차례로 이야기하려면 이 기간의 집계를 AI 서버로 보내야 합니다.
+        </Txt>
+      </View>
+
+      <View style={{ backgroundColor: color.sunken, borderRadius: radius.md, padding: space.base, gap: space.sm }}>
+        <Pair yes="카테고리 이름 · 합계 · 횟수 · 요일 분포" no="가맹점 이름 · 개별 거래 · 카드번호 · 날짜별 내역" />
+      </View>
+
+      {!ready ? (
+        <Notice tone="alert" title="지금은 AI를 쓸 수 없어요" detail="서버 설정이나 예산 한도를 확인해 주세요." />
+      ) : null}
+
+      <View style={{ gap: space.sm }}>
+        <Button label="동의하고 토론 시작" full disabled={!ready} onPress={onAgree} />
+        <Button label="동의 없이 간단한 제안만 받기" kind="secondary" full onPress={onDecline} />
+        <Txt variant="caption" tone="faint">
+          동의하지 않으면 토론 없이 규칙으로 계산한 제안 하나만 나옵니다.
+        </Txt>
+      </View>
+    </View>
   );
 }
 

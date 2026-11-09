@@ -3,6 +3,7 @@ import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import { Button } from '@/ui/Button';
 import { Panel } from '@/ui/Panel';
+import { Pair } from '@/ui/Figure';
 import { Notice } from '@/ui/Notice';
 import { Screen } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
@@ -243,29 +244,6 @@ function Line({ label, value, note }: { label: string; value: string; note: stri
       <Txt variant="caption" tone="muted">
         {note}
       </Txt>
-    </View>
-  );
-}
-
-/** The two lists side by side, each marked with a glyph so the distinction is not colour. */
-function Pair({ yes, no }: { yes: string; no: string }) {
-  return (
-    <View style={{ gap: space.sm }}>
-      {[
-        { glyph: '보냄', text: yes, tone: 'pine' as const, bg: color.pineSoft },
-        { glyph: '안 보냄', text: no, tone: 'clay' as const, bg: color.claySoft },
-      ].map((row) => (
-        <View key={row.glyph} style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
-          <View style={{ backgroundColor: row.bg, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
-            <Txt variant="micro" tone={row.tone}>
-              {row.glyph}
-            </Txt>
-          </View>
-          <Txt variant="caption" style={{ flex: 1 }}>
-            {row.text}
-          </Txt>
-        </View>
-      ))}
     </View>
   );
 }

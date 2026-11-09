@@ -76,11 +76,16 @@ export function useConsult(facts: Facts): ConsultController {
   /** The turns as the network sees them, so a request never reads a stale closure. */
   const board = useRef<Entry[]>([]);
   /* Held in a ref so editing the profile mid-consultation does not rebuild `take` and retrigger
-     the auto-advance effect — which would fire a paid call on every keystroke in the income box. */
+     the auto-advance effect — which would fire a paid call on every keystroke in the income box.
+
+     Assigned during render rather than in an effect. This hook runs inside the session provider,
+     and the screen that calls `start()` is a child of it; React runs child effects first, so an
+     effect here would still hold the previous facts at the moment a child acts on the new ones.
+     That is not theoretical — flipping the AI consent and starting the consultation happen in
+     one commit, and with an effect the opening turn went out with `consent: false` and the whole
+     debate degraded to the rule-based path. */
   const latestFacts = useRef(facts);
-  useEffect(() => {
-    latestFacts.current = facts;
-  }, [facts]);
+  latestFacts.current = facts;
 
   const take = useCallback(async (appended: Entry[]) => {
     if (inFlight.current) return;
