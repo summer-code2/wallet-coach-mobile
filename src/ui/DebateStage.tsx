@@ -161,30 +161,31 @@ export function DebateStage(view: DebateView) {
 
       <View style={{ height: 1, backgroundColor: color.sunken }} />
 
-      <View style={{ gap: space.xs }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Txt variant="bodyStrong" style={{ flexShrink: 1 }} accessibilityLiveRegion="polite">
-            {lead}
-          </Txt>
-          {view.busy ? <SpeakingDots role={view.active} /> : null}
-        </View>
-        {detail ? (
-          <Txt variant="caption" tone="muted">
-            {detail}
-          </Txt>
-        ) : null}
+      {/*
+        One line: what is happening, and the counts that bound it.
+
+        The counters are still here because they are the ceilings the router actually enforces —
+        반려 2 means the reviewer sent a proposal back twice, counted from the blackboard rather
+        than asserted — but they are status, not content, and they were taking a block of their
+        own in front of the debate they describe. The rejection count keeps its colour when it is
+        not zero, which is the only one of the three that ever needs to catch an eye.
+      */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Txt variant="bodyStrong" style={{ flexShrink: 1 }} accessibilityLiveRegion="polite">
+          {lead}
+        </Txt>
+        {view.busy ? <SpeakingDots role={view.active} /> : null}
+        <View style={{ flex: 1 }} />
+        <Txt variant="micro" tone={rejectionCount(entries) > 0 ? 'clay' : 'faint'}>
+          {`제안 ${proposalRound(entries)}차 · 반려 ${rejectionCount(entries)} · 질문 ${questionCount(entries)}/${LIMITS.maxQuestions}`}
+        </Txt>
       </View>
 
-      {/* Counted facts about this debate, kept to one line. These are the ceilings the router
-          actually enforces, so a user who wonders whether this can go on forever has an answer
-          without opening anything. */}
-      <View style={{ flexDirection: 'row', gap: space.lg, flexWrap: 'wrap' }}>
-        <Stat label="제안" value={`${proposalRound(entries)}차`} />
-        <Stat label="반려" value={`${rejectionCount(entries)}회`} tone={rejectionCount(entries) > 0 ? 'clay' : 'muted'} />
-        {/* The question budget, not an answer count: `questionCount` counts questions the agents
-            have put to the user, which is the thing `LIMITS.maxQuestions` actually caps. */}
-        <Stat label="질문" value={`${questionCount(entries)}/${LIMITS.maxQuestions}`} />
-      </View>
+      {detail ? (
+        <Txt variant="caption" tone="muted">
+          {detail}
+        </Txt>
+      ) : null}
     </View>
   );
 }

@@ -407,9 +407,20 @@ function AgentTurn({
   const skin = color.role[role];
 
   return (
-    <View style={{ gap: space.sm }}>
+    /*
+      A conversation, laid out like one.
+
+      The turn used to be a full-width block with a coloured rule down its left edge, stacked
+      under the user's blue bubble — a document interleaved with a chat, which reads as neither.
+      The debate is the thing people are here to watch, so it gets the shape a debate has on a
+      phone: the speaker beside what they said, their answer indented under their own name, and
+      the reader's replies across the aisle. The role colour moves to the avatar and the name,
+      where it identifies a speaker instead of decorating a container.
+    */
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
+      <AgentAvatar role={role} size={32} />
+      <View style={{ flex: 1, minWidth: 0, gap: space.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-        <AgentAvatar role={role} size={26} />
         <Txt variant="label" style={{ color: skin.fg }}>
           {role}
         </Txt>
@@ -458,10 +469,13 @@ function AgentTurn({
 
       <View
         style={{
+          alignSelf: 'flex-start',
+          maxWidth: '100%',
           backgroundColor: color.surface,
-          borderLeftWidth: 3,
-          borderLeftColor: skin.fg,
           borderRadius: radius.lg,
+          /* Squared off at the corner nearest the speaker, the way the reader's own bubble is
+             squared off nearest them. It is the only thing in the layout that says which side
+             of the conversation a line came from once the names scroll away. */
           borderTopLeftRadius: radius.sm,
           paddingHorizontal: space.base,
           paddingVertical: space.md,
@@ -477,7 +491,7 @@ function AgentTurn({
 
       {/* The observation handed to the next coach, as the handoff it is. One line. */}
       {entry.finding ? (
-        <Txt variant="caption" tone="muted" style={{ paddingLeft: space.md }}>
+        <Txt variant="caption" tone="muted">
           다음 코치에게 · {entry.finding.observation}
         </Txt>
       ) : null}
@@ -514,6 +528,7 @@ function AgentTurn({
           {entry.fallbackReason}
         </Txt>
       ) : null}
+      </View>
     </View>
   );
 }
@@ -615,7 +630,7 @@ function RevisionNote({ revision }: { revision: NonNullable<Entry['revision']> }
 function Thinking({ role }: { role: Role | null }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm }}>
-      {role ? <AgentAvatar role={role} size={26} /> : null}
+      {role ? <AgentAvatar role={role} size={32} /> : null}
       <View
         style={{
           backgroundColor: color.surface,
