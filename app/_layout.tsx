@@ -4,6 +4,9 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+/* Imported first, and for its side effect: a demo tab clears what the app remembers before
+   FirstRunProvider asks storage whether this person has been here before. */
+import '@/state/demoMode';
 import { SessionProvider } from '@/state/session';
 import { ImportProvider } from '@/state/importFlow';
 import { FirstRunProvider, useFirstRun } from '@/state/firstRun';

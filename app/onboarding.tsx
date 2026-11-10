@@ -56,23 +56,23 @@ type Card = {
 const CARDS: Card[] = [
   {
     art: () => <ArtResult />,
-    title: '어디서 새는지\n3분이면 보여요',
-    body: '한 달 카드 내역만 있으면 어디에 얼마를 썼는지 바로 정리해 드려요.',
+    title: '이번 달엔\n뭘 줄여볼까요',
+    body: '코치 네 명이 서로 따져가며 줄일 곳 한 가지를 정해 드려요.',
   },
   {
     art: () => <ArtCapture />,
-    title: '캡처 한 장만\n올리면 돼요',
-    body: '카드사 앱 이용내역을 캡처해서 고르기만 하세요. 엑셀 파일도 됩니다.',
+    title: '질문 3개면\n시작할 수 있어요',
+    body: '배달과 카페를 얼마나 쓰는지만 고르면 됩니다. 카드 내역은 없어도 돼요.',
   },
   {
     art: () => <ArtCoaches />,
-    title: '줄일 곳 한 가지를\n숫자로 정해요',
-    body: '코치 네 명이 서로 따져가며 무엇을 몇 번 줄일지까지 정해 드려요.',
+    title: '다음 달에\n지켰는지 확인해요',
+    body: '숫자만 보여주고 끝나지 않습니다. 한 달 뒤에 정말 줄었는지 계산해 드려요.',
   },
   {
     art: () => <ArtPrivacy />,
     title: '내역은\n이 폰에 남아요',
-    body: '사진을 보내야 할 때는 무엇이 가는지 보여드리고 그때마다 여쭤봅니다.',
+    body: '상담에는 카테고리 합계만 갑니다. 사진을 보내야 할 때는 그때마다 여쭤봅니다.',
   },
 ];
 
@@ -83,7 +83,9 @@ export default function OnboardingRoute() {
   const insets = useSafeAreaInsets();
   /* Read as a hook, not once at module load: a page width captured before the first render is
      wrong after a rotation, and paging then scrolls to the wrong offset. */
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  /* …and the window is not the pager once the app is framed narrower than the window. */
+  const [width, setWidth] = useState(windowWidth);
   const { complete } = useFirstRun();
   const [page, setPage] = useState(0);
   const scroller = useRef<ComponentRef<typeof ScrollView> | null>(null);
@@ -149,6 +151,7 @@ export default function OnboardingRoute() {
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         onScroll={onScroll}
         scrollEventThrottle={16}
         style={{ flex: 1 }}

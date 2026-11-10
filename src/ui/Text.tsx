@@ -34,12 +34,25 @@ const TONE: Record<Tone, string> = {
  *
  * Both are set here rather than per screen, because the problem is a property of the language,
  * not of any one paragraph.
+ *
+ * The web had neither, and nothing in its place: `default: {}` meant a browser broke Korean
+ * wherever the line ran out, so 어절 came apart mid-word — "보내야 하" / "고", "방법" / "을".
+ * The browser's own rule for this is `word-break: keep-all`, which is the same instruction the
+ * two native strategies give. `overflow-wrap` is its necessary companion: `keep-all` alone will
+ * push a single unbreakable string — a long 가맹점 name, a URL — straight out of its container
+ * rather than break it.
  */
 const BREAK = Platform.select({
   ios: { lineBreakStrategyIOS: 'hangul-word' as const },
   android: { textBreakStrategy: 'highQuality' as const },
   default: {},
 });
+
+/** The web half of the same rule, which travels as style rather than as a prop. */
+const WEB_BREAK =
+  Platform.OS === 'web'
+    ? ({ wordBreak: 'keep-all', overflowWrap: 'break-word' } as unknown as TextStyle)
+    : null;
 
 export function Txt({
   variant = 'body',
@@ -56,7 +69,7 @@ export function Txt({
       /* The OS text-size setting is honoured up to 1.4×; past that a 4-figure row stops fitting
          on a 390pt screen and the numbers wrap mid-amount, which is worse than capping. */
       maxFontSizeMultiplier={1.4}
-      style={[base, { color: TONE[tone] }, center && { textAlign: 'center' }, style]}
+      style={[base, { color: TONE[tone] }, WEB_BREAK, center && { textAlign: 'center' }, style]}
     />
   );
 }
