@@ -42,10 +42,23 @@ export default function IssuerRoute() {
           longer ones rather than at the bottom as an alternative nobody scrolls to.
         */}
         <ListGroup label="가장 빠른 방법">
+          {/* First because it is the only shortcut that works for everybody: the front page is
+              there whether or not approval texts are switched on, which they often are not. */}
+          <Row
+            icon="camera"
+            title="카드사 앱 첫 화면 한 장"
+            detail="열자마자 보이는 이번 달 금액이면 됩니다. 메뉴 안 들어가도 돼요"
+            onPress={() =>
+              router.push({
+                pathname: '/import/guide',
+                params: { source: 'summary', ...(mode ? { mode } : {}) },
+              })
+            }
+          />
           <Row
             icon="chat"
             title="카드 승인 문자로 가져오기"
-            detail="카드사 앱도, 로그인도, 다운로드도 없어요"
+            detail="문자 알림을 받고 계신다면, 로그인도 필요 없어요"
             onPress={() =>
               router.push({
                 pathname: '/import/guide',

@@ -48,7 +48,7 @@ const IMAGE_TOKEN_CEILING = 2_500;
  * costs one word and saves it from guessing; the failure mode of a single merged prompt is that
  * it reads "누적 1,284,000원" as a transaction, which is wrong by a factor of a hundred.
  */
-export type VisionSource = 'statement' | 'messages';
+export type VisionSource = 'statement' | 'messages' | 'summary';
 
 /** One prepared slice: already downscaled and cut on the device. */
 export type VisionSlice = {
@@ -97,6 +97,31 @@ const SYSTEM_MESSAGES = [
   '잘려서 금액이나 날짜가 반쯤 보이는 문자는 confidence를 0.4 아래로 두세요.',
 ].join('\n');
 
+/**
+ * Reading the card app's own front page.
+ *
+ * The cheapest real data in the app. Every Korean card app opens on 이번 달 사용금액 with a
+ * category breakdown under it, so this costs one fingerprint and one screenshot — no menu, no
+ * period picker, no download. What it gives up is per-purchase detail: the page has totals, not
+ * transactions, and the month gets reconstructed from them on the device (see src/ocr/expand.ts)
+ * and labelled as the estimate it is.
+ *
+ * The traps here are different again from a statement or a message list. A card app front page
+ * is covered in large numbers that are not spending — 잔여한도, 결제예정금액, 포인트, 전월 — and
+ * any of them read as this month's total would be wrong by an order of magnitude in a figure
+ * every later screen is built on.
+ */
+const SYSTEM_SUMMARY = [
+  '당신은 한국 카드사 앱 첫 화면(홈) 캡처에서 이번 달 사용 요약을 읽는 도구입니다.',
+  '이번 달 총 사용금액은 kind를 monthTotal로, label에 "이번 달"을 넣으세요.',
+  '카테고리별 금액은 kind를 categoryTotal로, label에 카테고리 이름(식비, 카페, 쇼핑 등)을 넣으세요.',
+  '화면에 최근 이용내역 몇 건이 같이 보이면 그건 kind를 transaction으로 두고 날짜·가맹점·금액을 적으세요.',
+  '중요: 결제예정금액, 잔여한도, 이용한도, 포인트, 적립금, 전월 사용금액, 연회비는 이번 달 사용금액이 아닙니다. 어떤 행에도 넣지 마세요.',
+  '퍼센트(%)만 보이고 금액이 없는 카테고리는 amount를 null로 두고 confidence를 낮추세요. 비율로 금액을 역산하지 마세요.',
+  '카드번호·계좌번호·이름은 어떤 필드에도 넣지 마세요.',
+  '가려졌거나 잘린 숫자는 추측하지 말고 null로 두세요.',
+].join('\n');
+
 const SYSTEM_STATEMENT = [
   '당신은 한국 카드사 앱의 이용내역 화면 캡처를 읽어 표로 옮기는 도구입니다.',
   '보이는 것만 옮깁니다. 가려졌거나 잘린 값은 추측하지 말고 null로 두고 confidence를 낮추세요.',
@@ -110,12 +135,14 @@ const SYSTEM_STATEMENT = [
 const SYSTEM: Record<VisionSource, string> = {
   statement: SYSTEM_STATEMENT,
   messages: SYSTEM_MESSAGES,
+  summary: SYSTEM_SUMMARY,
 };
 
 /** What to tell the model to do with the picture, which differs with what the picture is. */
 const INSTRUCTION: Record<VisionSource, string> = {
   statement: '이 캡처에 보이는 줄을 위에서 아래 순서로 옮겨 적으세요.',
   messages: '이 문자함 캡처에서 카드 승인·취소 문자만 골라, 위에서 아래 순서로 옮겨 적으세요.',
+  summary: '이 카드앱 홈 화면에서 이번 달 총 사용금액과 카테고리별 금액을 읽어 적으세요.',
 };
 
 /**

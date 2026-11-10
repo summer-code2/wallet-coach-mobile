@@ -1,5 +1,6 @@
 import { postVisionSlice, type VisionRow, type VisionSource } from '@/api/client';
 import { sliceImages, type Slice } from './slice';
+import { expandTotals } from './expand';
 import { resolveYears } from './years';
 import type { Extraction, ExtractedRow, RowKind } from './types';
 import type { PickedImage } from '@/native/images';
@@ -144,9 +145,17 @@ export async function extractCloud(
     throw new CloudExtractError(
       failures.length
         ? `사진을 읽지 못했어요: ${failures[0]}`
-        : '사진에서 거래내역을 찾지 못했어요. 이용내역 목록이 보이는 화면인지 확인해 주세요.',
+        : source === 'summary'
+          ? '화면에서 이번 달 사용금액을 찾지 못했어요. 카드앱 첫 화면이 맞는지 확인해 주세요.'
+          : '사진에서 거래내역을 찾지 못했어요. 이용내역 목록이 보이는 화면인지 확인해 주세요.',
     );
   }
+
+  /* A front page carries totals, and everything downstream wants transactions. The month is
+     reconstructed from the category figures here rather than anywhere later, so the review
+     screen shows the user what will actually be analysed and the reconciler can compare it
+     against the card company's own total the same way it does for a statement. */
+  if (source === 'summary') rows.splice(0, rows.length, ...expandTotals(rows));
 
   /* Years are filled in across the whole import rather than per slice: the slice that carries
      the header is the only one that knows the year, and it is rarely the slice that needs it. */

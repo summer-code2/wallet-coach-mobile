@@ -16,6 +16,18 @@ import { findIssuer, SCREENSHOT_STEPS } from '@/domain/issuers';
  * Four steps, none of which involve signing in to anything — which is the entire reason this
  * route exists beside the nine card companies.
  */
+/**
+ * Three steps, and one of them is "open the app".
+ *
+ * This is the shortest route to real figures that exists without a licence: the front page is
+ * already showing the month's total when the app finishes unlocking.
+ */
+const SUMMARY_STEPS = [
+  '카드사 앱을 엽니다. 지문이나 비밀번호까지만 하시면 됩니다.',
+  '첫 화면에 "이번 달 사용금액"이 보이면 그대로 캡처합니다. 메뉴는 들어가지 않아도 됩니다.',
+  '아래 "사진에서 고르기"로 그 캡처를 고릅니다.',
+];
+
 const MESSAGE_STEPS = [
   '폰의 메시지 앱을 엽니다.',
   '검색에 "승인"을 입력합니다. 카드 승인 문자만 모여 나옵니다.',
@@ -60,6 +72,11 @@ export default function GuideRoute() {
     is one with nothing behind it.
   */
   const fromMessages = source === 'messages';
+  /* The card app's own front page: one fingerprint, no menu, no period to set. */
+  const fromSummary = source === 'summary';
+  /* Both shortcuts skip the card company's menus, so both skip the parts of this screen that
+     describe them — the download route, the homepage link, the per-issuer capture steps. */
+  const shortcut = fromMessages || fromSummary;
   /* Started from 다음 달에 정말 줄었는지 확인. The photo route is the reason this flow was opened;
      the spreadsheet route is offered by that panel itself, inline, and routing it through here
      would quietly replace the very analysis being compared against. */
@@ -76,7 +93,11 @@ export default function GuideRoute() {
     try {
       const images = await pickStatementImages();
       if (!images.length) return;
-      beginImages(images, fromMessages ? '카드 승인 문자' : (issuer?.name ?? '카드'), fromMessages ? 'messages' : 'statement');
+      beginImages(
+        images,
+        fromMessages ? '카드 승인 문자' : fromSummary ? '카드앱 홈 화면' : (issuer?.name ?? '카드'),
+        fromMessages ? 'messages' : fromSummary ? 'summary' : 'statement',
+      );
       router.push({ pathname: '/import/consent', params: comparing ? { mode: 'compare' } : {} });
     } catch (cause) {
       setError(cause instanceof ImagePickError ? cause.message : '사진을 불러오지 못했어요.');
@@ -99,11 +120,16 @@ export default function GuideRoute() {
     }
   };
 
-  const downloadPath = fromMessages ? null : (issuer?.file ?? issuer?.image ?? null);
+  const downloadPath = shortcut ? null : (issuer?.file ?? issuer?.image ?? null);
 
   return (
     <>
-      <TopBar title={fromMessages ? '카드 문자로 가져오기' : (issuer?.name ?? '내역 가져오기')} onBack={() => router.back()} />
+      <TopBar
+        title={
+          fromMessages ? '카드 문자로 가져오기' : fromSummary ? '첫 화면 한 장으로' : (issuer?.name ?? '내역 가져오기')
+        }
+        onBack={() => router.back()}
+      />
 
       <ScrollView
         contentContainerStyle={{ padding: GUTTER, paddingBottom: space.section, gap: space.xl }}
@@ -127,18 +153,24 @@ export default function GuideRoute() {
             }}
           >
             <Txt variant="micro" tone="brand">
-              {fromMessages ? '메시지 앱에서' : `${issuer?.name ?? '카드사'} 앱에서`}
+              {fromMessages ? '메시지 앱에서' : fromSummary ? '카드앱을 열면 바로 보이는' : `${issuer?.name ?? '카드사'} 앱에서`}
             </Txt>
             {/* The *screen* to capture, not the download menu. `downloadPath` is the path to a
                 file — telling someone to photograph 이용내역 → 다운로드 sends them to a save
                 dialog and asks them to take a picture of it. */}
             <Txt variant="bodyStrong">
-              {fromMessages ? `'승인'으로 검색한 화면을 캡처하세요` : `${issuer?.image?.path ?? '이용내역'} 화면을 캡처하세요`}
+              {fromMessages
+                ? `'승인'으로 검색한 화면을 캡처하세요`
+                : fromSummary
+                  ? '첫 화면을 그대로 캡처하세요'
+                  : `${issuer?.image?.path ?? '이용내역'} 화면을 캡처하세요`}
             </Txt>
             <Txt variant="caption" tone="muted">
               {fromMessages
                 ? '카드가 여러 장이어도 한 번에 읽어요. 길게 찍으셔도 됩니다.'
-                : '길게 찍으셔도 됩니다. 잘라서 읽어요.'}
+                : fromSummary
+                  ? '이번 달 사용금액과 카테고리만 보이면 됩니다. 메뉴는 안 들어가셔도 돼요.'
+                  : '길게 찍으셔도 됩니다. 잘라서 읽어요.'}
             </Txt>
           </View>
 
@@ -154,10 +186,10 @@ export default function GuideRoute() {
 
           <Disclosure
             summary="캡처 방법 보기"
-            count={(fromMessages ? MESSAGE_STEPS : SCREENSHOT_STEPS).length}
+            count={(fromMessages ? MESSAGE_STEPS : fromSummary ? SUMMARY_STEPS : SCREENSHOT_STEPS).length}
           >
             <ListGroup>
-              {(fromMessages ? MESSAGE_STEPS : SCREENSHOT_STEPS).map((step, index) => (
+              {(fromMessages ? MESSAGE_STEPS : fromSummary ? SUMMARY_STEPS : SCREENSHOT_STEPS).map((step, index) => (
                 <Row key={step} title={`${index + 1}. ${step}`} titleLines={3} />
               ))}
             </ListGroup>
@@ -168,7 +200,7 @@ export default function GuideRoute() {
             Hidden when comparing: this route replaces the analysis, which is the one thing a
             comparison must not do, and the panel that sent the user here offers the same route
             inline and safely. */}
-        {comparing || fromMessages ? null : (
+        {comparing || shortcut ? null : (
           <Disclosure summary="엑셀·CSV 파일로 가져오기">
             <View style={{ gap: space.md }}>
               <Txt variant="caption" tone="muted">
@@ -183,7 +215,7 @@ export default function GuideRoute() {
           </Disclosure>
         )}
 
-        {issuer?.url && !fromMessages ? (
+        {issuer?.url && !shortcut ? (
           <LinkButton
             label={`${issuer.name} 홈페이지 열기`}
             tone="muted"

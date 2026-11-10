@@ -138,7 +138,8 @@ export async function visionRead(request: Request): Promise<Response> {
   /* An unknown value falls back to the statement prompt rather than being refused: a client
      one version ahead must not break the import, and the statement prompt is the safe default
      in the sense that it under-reads a message list rather than inventing rows from it. */
-  const source: VisionSource = slice.source === 'messages' ? 'messages' : 'statement';
+  const source: VisionSource =
+    slice.source === 'messages' || slice.source === 'summary' ? slice.source : 'statement';
 
   try {
     const { rows, meta } = await readSlice({ base64: slice.base64, sourceImage, source });

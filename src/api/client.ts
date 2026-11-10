@@ -191,11 +191,14 @@ const VISION_TIMEOUT_MS = 50_000;
 /**
  * What the screenshots are of.
  *
- * 'statement' is a card company's 이용내역 screen; 'messages' is the phone's own message list,
- * where the card approval texts already are. The second exists because the first asks someone to
- * sign in to their card app before they have decided to trust this one.
+ * 'statement' is a card company's 이용내역 screen. 'messages' is the phone's own message list,
+ * where the approval texts already are. 'summary' is the card app's front page — 이번 달
+ * 사용금액 and the breakdown under it, which costs one fingerprint and no menu at all.
+ *
+ * The three exist because the first asks someone to sign in, find a menu, set a period and
+ * capture, before they have decided to trust this app with anything.
  */
-export type VisionSource = 'statement' | 'messages';
+export type VisionSource = 'statement' | 'messages' | 'summary';
 
 export const postVisionSlice = (slice: { base64: string; sourceImage: number; source?: VisionSource }) =>
   request<{ rows: VisionRow[]; sourceImage: number }>(
