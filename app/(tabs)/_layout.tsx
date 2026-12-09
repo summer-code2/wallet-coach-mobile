@@ -47,6 +47,10 @@ export default function TabsLayout() {
       <Tabs.Screen name="fridge" options={{ title: '냉장고', tabBarIcon: tabIcon('fridge') }} />
       <Tabs.Screen name="history" options={{ title: '기록', tabBarIcon: tabIcon('history') }} />
       <Tabs.Screen name="me" options={{ title: '내 정보', tabBarIcon: tabIcon('person') }} />
+      {/* The consultation lives inside the tabs, unlisted, so the bar — 냉장고 included — stays
+          in reach while the coaches talk. Its own button is hidden rather than given `href: null`:
+          on the web a null href sent every visit to /consult straight back to 홈. */}
+      <Tabs.Screen name="consult" options={{ title: '상담', tabBarItemStyle: { display: 'none' } }} />
     </Tabs>
   );
 }

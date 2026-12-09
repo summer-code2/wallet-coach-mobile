@@ -43,7 +43,9 @@ import { color, radius, space, type } from '@/theme/tokens';
  * AI consultation is still one tap away at the bottom — that is where a model actually speaks.
  */
 export default function CoachRoute() {
-  const { inPeriod, ingest, parsed, summary, profile, setProfile } = useSession();
+  const { inPeriod, ingest, parsed, summary, profile, setProfile, consult } = useSession();
+  /* A consultation left halfway — say, to check the fridge — resumes where it was. */
+  const talking = !consult.report && consult.entries.length > 0;
   const coach = useCoach();
   const pantry = usePantry();
   const [budgetOpen, setBudgetOpen] = useState(false);
@@ -307,11 +309,11 @@ export default function CoachRoute() {
       </View>
 
       {/* 7 — the AI consultation */}
-      <Card onPress={() => router.push('/analysis')} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: color.ink }}>
+      <Card onPress={() => (talking ? router.navigate('/consult') : router.push('/analysis'))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: color.ink }}>
         <Txt style={{ fontSize: 26, lineHeight: 32 }}>✨</Txt>
         <View style={{ flex: 1, gap: 2 }}>
           <Txt variant="bodyStrong" tone="onDark">
-            AI 코치 4명과 깊게 상담하기
+            {talking ? '하던 상담 이어 하기' : 'AI 코치 4명과 깊게 상담하기'}
           </Txt>
           <Txt variant="caption" style={{ color: '#B8C0CC' }}>
             분석가·전략가·검토관·코치가 줄일 곳 한 가지를 함께 찾아요

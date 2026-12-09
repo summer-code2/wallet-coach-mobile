@@ -106,7 +106,7 @@ export default function AnalysisRoute() {
    *
    * Starting belongs to the screen that asks the question. Here we only navigate.
    */
-  const startConsult = () => router.push('/consult');
+  const startConsult = () => router.navigate('/consult');
 
   return (
     <KeyboardScreen>

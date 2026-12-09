@@ -29,6 +29,8 @@ import { loadMemory, type CoachMemory } from '@/native/coach-memory';
  */
 export default function HomeRoute() {
   const { summary, inPeriod, consult } = useSession();
+  /* A consultation left halfway — say, to check the fridge — resumes where it was, not from the analysis. */
+  const talking = !consult.report && consult.entries.length > 0;
   const pantry = usePantry();
   const digest = expiryDigest(pantry.items, todayISO());
   const [memory, setMemory] = useState<CoachMemory | null>(null);
@@ -128,9 +130,9 @@ export default function HomeRoute() {
             <ListGroup>
               <Row
                 icon="chat"
-                title={consult.report ? '코칭 결과 다시 보기' : '코치와 상담하기'}
-                detail={consult.report ? consult.report.headline : '줄일 곳 한 가지를 같이 찾아요'}
-                onPress={() => router.push(consult.report ? '/report' : '/analysis')}
+                title={consult.report ? '코칭 결과 다시 보기' : talking ? '상담 이어 하기' : '코치와 상담하기'}
+                detail={consult.report ? consult.report.headline : talking ? '하던 상담으로 바로 돌아가요' : '줄일 곳 한 가지를 같이 찾아요'}
+                onPress={() => (consult.report ? router.push('/report') : talking ? router.navigate('/consult') : router.push('/analysis'))}
               />
               <Row
                 icon="chart"
