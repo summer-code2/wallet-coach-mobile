@@ -1,0 +1,16 @@
+{
+  "name": "지갑 닫을 시간",
+  "short_name": "지갑 닫을 시간",
+  "description": "카드 내역을 올리면 AI 코치 네 명이 상의해 줄일 곳 한 가지를 정해 주는 소비 코칭 앱",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F4F6",
+  "theme_color": "#F2F4F6",
+  "icons": [
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

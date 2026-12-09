@@ -20,6 +20,8 @@ import {
   type OptionKind,
 } from '../../src/domain/agents/roles';
 import { verifyObservation } from '../../src/domain/agents/observation';
+import { inventedKeep, withoutInventedKeep } from '../../src/domain/agents/quotes';
+import { compareHousehold } from '../../src/domain/household';
 import { invalid, InputError, sanitizeConsultRequest, text } from '../../src/domain/agents/sanitize';
 import {
   agentEntries,
@@ -187,6 +189,14 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
   const rejectedPlans = rejections.map(
     ({ review, subject }) => `${planLine(subject)} (${review.ground ?? '사유 미기재'})`,
   );
+  /** The analyst's second turn compares against official statistics, when there is a comparison. */
+  const usesBenchmark = Boolean(
+    role === '분석가' &&
+      countRole(entries, '분석가') > 0 &&
+      facts.householdSize &&
+      compareHousehold(facts.categories, facts.periodDays, facts.householdSize).some((line) => line.key === 'meals'),
+  );
+
   const extra = [
     role === '전략가' || role === '코치' ? capsSentence(facts) : '',
 
@@ -251,6 +261,18 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
         // The chip the user taps becomes `facts.target`, so the question has to be the one that
         // makes tapping a category mean "work on this".
         '사용자가 고른 보기가 그대로 이번 상담의 공략 대상이 됩니다.'
+      : '',
+    /* The second turn has to bring something new, and for someone who chose a household size this
+       is it. The turn opens with the lookup (`firstLookup`), so the figures come from the record. */
+    usesBenchmark
+      ? 'household_benchmark로 조회한 공식 통계를 이번 발언에 쓰세요. ' +
+        'message는 사용자의 답을 받는 한 문장과, 식사비를 평균과 비교하는 한 문장입니다. ' +
+        '"배달·외식·카페를 합치면 얼마인데, 가계동향조사 1인 가구 평균은 얼마예요"처럼 무엇을 합쳤는지와 출처를 함께 말하세요. ' +
+        'finding에는 이 비교를 쓰고, finding.category는 합친 카테고리 중 하나로 쓰세요.'
+      : '',
+
+    (role === '전략가' || role === '코치') && !facts.keep.length
+      ? '이 사용자는 지키고 싶은 소비를 말한 적이 없습니다. "카페는 그대로 두고 싶다고 하셨으니"처럼 하지 않은 말을 사용자의 말로 옮기지 마세요.'
       : '',
 
     // The handoff, stated as an instruction rather than left in the transcript to be noticed.
@@ -329,6 +351,7 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
       ),
       user: JSON.stringify(payload),
       facts,
+      ...(usesBenchmark ? { firstLookup: 'household_benchmark' } : {}),
       /* The analyst's finding category is pinned to this user's own categories, because prose
          could not hold it: see `analystSchemaFor`. */
       ...(role === '분석가'
@@ -406,7 +429,19 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
 
       entry.plan = priced(proposal);
 
-      const spoken = text(data.message, `${role}.message`);
+      /* Asked again once; if it happens twice the sentence goes and the user is told. */
+      let quoted = false;
+      const honest = (value: string, label: string) => {
+        const category = inventedKeep(value, facts, entries);
+        if (!category) return value;
+        if (!repaired) {
+          throw invalid(`${label}: 사용자는 ${category}를 지키겠다고 말한 적이 없습니다. 사용자가 실제로 한 말만 인용하세요.`);
+        }
+        quoted = true;
+        return withoutInventedKeep(value, facts, entries);
+      };
+
+      const spoken = honest(text(data.message, `${role}.message`), `${role}.message`);
       // Grounding is judged on what survives, so a sentence that was only "specific" because it
       // quoted a price it was not allowed to quote does not pass on the strength of that price.
       const stripped = withoutMoney(spoken);
@@ -444,11 +479,12 @@ export async function runTurn(raw: unknown): Promise<TurnResult> {
         }
       } else {
         report = {
-          headline: text(data.headline, '코치.headline', 160),
-          diagnosis: text(data.diagnosis, '코치.diagnosis', 900),
+          headline: honest(text(data.headline, '코치.headline', 160), '코치.headline') || groundedLine(proposal, facts),
+          diagnosis: honest(text(data.diagnosis, '코치.diagnosis', 900), '코치.diagnosis') || groundedLine(proposal, facts),
           firstStep: text(data.firstStep, '코치.firstStep', 300),
         };
       }
+      if (quoted) notes.push(`${role}가 사용자가 하지 않은 말을 인용해서 그 문장을 지웠어요.`);
     }
 
     if (role === '전략가' || role === '검토관') {

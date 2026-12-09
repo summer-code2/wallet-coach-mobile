@@ -62,8 +62,59 @@ function presentedCode(request: Request): string {
   return new URL(request.url).searchParams.get('code')?.trim() ?? '';
 }
 
+/**
+ * Is the deployment open to anyone, with no invite code at all?
+ *
+ * `OPEN_ACCESS=true` is the owner's deliberate choice for the class presentation: classmates and
+ * graders should be able to try the AI consultation from the bare address. A request that still
+ * carries a valid code is charged to that code as before; one without is charged to a scope per
+ * caller address, and throttled by `throttleOpen` below.
+ */
+export function isOpenAccess(): boolean {
+  return process.env.OPEN_ACCESS === 'true';
+}
+
+function callerAddress(request: Request): string {
+  const header =
+    request.headers.get('cf-connecting-ip') ??
+    request.headers.get('x-forwarded-for')?.split(',')[0] ??
+    request.headers.get('x-real-ip') ??
+    '';
+  return header.trim() || 'unknown';
+}
+
+/** Paid requests one address may make per window, from `OPEN_ACCESS_HOURLY_LIMIT` (default 12). */
+function openHourlyLimit(): number {
+  const raw = Number(process.env.OPEN_ACCESS_HOURLY_LIMIT ?? '12');
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 12;
+}
+
+const WINDOW_MS = 60 * 60 * 1000;
+const openCalls = new Map<string, number[]>();
+
+/**
+ * A per-address throttle for open access.
+ *
+ * Kept in memory, so it is per server instance and forgets on a cold start — named plainly: it
+ * stops one person looping requests at the address, not a determined abuser spread across many
+ * addresses. The hard limit on money is the OpenAI project's own spending cap.
+ */
+export function throttleOpen(scope: string, now = Date.now()): void {
+  const recent = (openCalls.get(scope) ?? []).filter((at) => now - at < WINDOW_MS);
+  if (recent.length >= openHourlyLimit()) {
+    openCalls.set(scope, recent);
+    throw new AccessError('AI 상담을 짧은 시간에 너무 많이 썼어요. 한 시간쯤 뒤에 다시 해 주세요.', 429);
+  }
+  recent.push(now);
+  openCalls.set(scope, recent);
+  if (openCalls.size > 5000) openCalls.clear();
+}
+
 export function requireAccess(request: Request): string {
   const configured = configuredCodes();
+  const presentedEarly = presentedCode(request);
+  if (presentedEarly && configured.includes(presentedEarly)) return presentedEarly;
+  if (isOpenAccess()) return `open:${callerAddress(request)}`;
   if (configured.length === 0) {
     /* Better to be visibly closed than quietly open: a deployment that forgot `ACCESS_CODES`
        would otherwise be an unauthenticated server in front of a paid key. */
@@ -163,6 +214,7 @@ export function guarded(
     try {
       const metered = spendIsMetered();
       const code = requireAccess(request);
+      if (options.paid && code.startsWith('open:')) throttleOpen(code);
       if (!options.paid || !metered) return await handler(request);
       await requireCodeBudget(code);
       return await chargedToCode(code, () => handler(request));

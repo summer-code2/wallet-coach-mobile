@@ -1,3 +1,4 @@
+import type { HouseholdSize } from './household';
 import { isWeekend, timeBand, TIME_BAND_LABEL, type TimeBand, type Transaction } from './transactions';
 
 /**
@@ -101,6 +102,8 @@ export function matchesRule(transaction: Transaction, rule: Rule): boolean {
 export type Profile = {
   /** Take-home pay per month. Optional — the analysis works without it. */
   monthlyIncome: number | null;
+  /** People living together, for the official-statistics comparison. Optional, like income. */
+  household?: HouseholdSize | null;
   /** Merchants whose spending is not the user's own, keyed by merchant name. */
   excluded: Record<string, Exclusion>;
   /** Manual category labels, keyed by merchant name. */

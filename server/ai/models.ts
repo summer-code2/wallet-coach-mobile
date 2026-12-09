@@ -116,7 +116,7 @@ export const MODELS = {
 export type ModelKey = keyof typeof MODELS;
 
 /** Anything the server can call a model for. */
-export type Job = Role | 'assist' | 'vision';
+export type Job = Role | 'assist' | 'vision' | 'receipt' | 'weekplan';
 
 export type JobConfig = {
   model: ModelKey;
@@ -163,6 +163,12 @@ export const JOBS: Record<Job, JobConfig> = {
      decides whether a long screenshot is affordable at all. Temperature 0 — there is exactly one
      correct answer to "what does this row say". */
   vision: { model: 'gpt-5.4-mini', maxOutputTokens: 1800, reasoningEffort: 'none', temperature: 0 },
+  /* A grocery receipt is transcription plus a shelf-life guess per line; the mini model is
+     enough, and temperature 0 because there is one right reading of "서울우유 1L". */
+  receipt: { model: 'gpt-5.4-mini', maxOutputTokens: 1800, reasoningEffort: 'none', temperature: 0 },
+  /* The weekly plan is a short, creative-but-bounded list. A little temperature keeps the
+     suggestions from being the same every week; `sanitizePlan` bounds what it can say. */
+  weekplan: { model: 'gpt-5.4-mini', maxOutputTokens: 1400, reasoningEffort: 'none', temperature: 0.4 },
 };
 
 /** The configuration this project shipped with, for the comparison harness. */
@@ -173,6 +179,8 @@ export const LEGACY_JOBS: Record<Job, JobConfig> = {
   코치: { model: 'gpt-4o-mini', maxOutputTokens: 800, reasoningEffort: 'none', temperature: 0.2 },
   assist: { model: 'gpt-4o-mini', maxOutputTokens: 900, reasoningEffort: 'none', temperature: 0.2 },
   vision: { model: 'gpt-4o-mini', maxOutputTokens: 1600, reasoningEffort: 'none', temperature: 0 },
+  receipt: { model: 'gpt-4o-mini', maxOutputTokens: 1600, reasoningEffort: 'none', temperature: 0 },
+  weekplan: { model: 'gpt-4o-mini', maxOutputTokens: 1000, reasoningEffort: 'none', temperature: 0.4 },
 };
 
 /**

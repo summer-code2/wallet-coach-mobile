@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
 import { ListGroup, Row } from '@/ui/List';
-import { Empty } from '@/ui/Notice';
+import { Empty, Notice } from '@/ui/Notice';
 import { TabPage } from '@/ui/Screen';
 import { Num, Txt } from '@/ui/Text';
 import { WalletMark } from '@/ui/Brand';
@@ -12,6 +12,9 @@ import { demoStatementFile } from '@/domain/demo';
 import { won } from '@/domain/format';
 import { UNCLASSIFIED } from '@/domain/summary';
 import { useSession } from '@/state/session';
+import { usePantry } from '@/state/pantry';
+import { expiryDigest } from '@/domain/pantry-ai';
+import { todayISO } from '@/domain/pantry';
 import { color, radius, rest, space } from '@/theme/tokens';
 import { loadMemory, type CoachMemory } from '@/native/coach-memory';
 
@@ -26,6 +29,8 @@ import { loadMemory, type CoachMemory } from '@/native/coach-memory';
  */
 export default function HomeRoute() {
   const { summary, inPeriod, consult } = useSession();
+  const pantry = usePantry();
+  const digest = expiryDigest(pantry.items, todayISO());
   const [memory, setMemory] = useState<CoachMemory | null>(null);
 
   /* Re-read on focus: a plan recorded on the report screen should be visible the moment the user
@@ -56,6 +61,14 @@ export default function HomeRoute() {
       }
     >
       <>
+        {digest ? (
+          <Notice
+            tone={digest.expired > 0 ? 'alert' : 'amber'}
+            title={digest.title}
+            detail={digest.body}
+            action={<Button label="냉장고 보기" kind="secondary" onPress={() => router.push('/fridge')} />}
+          />
+        ) : null}
         {summary ? (
           <>
             {/* 1 — the number they came for. Nothing competes with it. */}

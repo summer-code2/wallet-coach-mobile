@@ -1,4 +1,5 @@
 import type { Facts } from '../../src/domain/agents/types';
+import { compareHousehold, HOUSEHOLD_SOURCE, householdLabel } from '../../src/domain/household';
 
 /**
  * What a coach can look up for itself.
@@ -147,6 +148,33 @@ const SPECS: ToolSpec[] = [
   },
 
   {
+    name: 'household_benchmark',
+    description:
+      '국가데이터처 가계동향조사(2025년)의 같은 가구원수 평균과 이 사람의 식비를 비교합니다. ' +
+      '식사비(배달+외식+카페 합계)와 식료품(장보기)만 있습니다. 사용자가 가구원수를 고르지 않았으면 null입니다.',
+    parameters: noArgs,
+    label: () => '가계동향조사 평균과 비교',
+    run: (facts) => {
+      if (!facts.householdSize) return null;
+      const lines = compareHousehold(facts.categories, facts.periodDays, facts.householdSize);
+      if (!lines.length) return null;
+      return {
+        출처: `${HOUSEHOLD_SOURCE.agency} ${HOUSEHOLD_SOURCE.survey} ${HOUSEHOLD_SOURCE.year}년`,
+        기준: `${householdLabel(facts.householdSize)} 월평균`,
+        비교: lines.map((line) => ({
+          통계항목: line.official,
+          합친카테고리: line.categories,
+          이사람30일: line.mine,
+          평균: line.average,
+          차이: line.gap,
+          평균대비퍼센트: line.percent,
+        })),
+        주의: '모든 연령의 평균이며 목표가 아닙니다.',
+      };
+    },
+  },
+
+  {
     name: 'past_consultations',
     description:
       '지난 상담에서 사용자가 지키겠다고 한 소비, 거절한 방법, 지난 계획과 결과를 돌려줍니다. ' +
@@ -176,7 +204,7 @@ const BY_NAME = new Map(SPECS.map((spec) => [spec.name, spec]));
 
 /** Which lookups each role is offered. A role is not given tools it has no business using. */
 const BY_ROLE: Record<string, string[]> = {
-  분석가: ['list_categories', 'inspect_category', 'monthly_trend', 'weekday_shape', 'income_context', 'data_caveats', 'past_consultations'],
+  분석가: ['list_categories', 'inspect_category', 'monthly_trend', 'weekday_shape', 'income_context', 'household_benchmark', 'data_caveats', 'past_consultations'],
   /* The strategist prices a change, so it needs the spread of a single purchase and what the
      user has already refused. It is deliberately not given the whole-month trend: its job is one
      category, named by the analyst, not a second opinion on where to look. */

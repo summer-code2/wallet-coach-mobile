@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pingServer, postConsultTurn } from '@/api/client';
+import { buildFallback } from '@/domain/agents/fallback';
+import { sanitizeConsultRequest } from '@/domain/agents/sanitize';
 import type { Entry, Facts, Report, Role, TurnResult } from '@/domain/agents/types';
 
 /**
@@ -28,6 +30,8 @@ export type ConsultController = {
   start: () => void;
   answer: (message: string) => void;
   retry: () => void;
+  /** Ends with the rule-based suggestion, calculated on this device. The way out of an error. */
+  settleLocally: () => void;
   reset: () => void;
 };
 
@@ -87,8 +91,36 @@ export function useConsult(facts: Facts): ConsultController {
   const latestFacts = useRef(facts);
   latestFacts.current = facts;
 
+  /**
+   * The rule-based suggestion, without the server.
+   *
+   * It used to be fetched, which made the plain answer depend on the one thing that had failed: a
+   * visitor to the public site without an invite code, or anyone with the server down, got "다시
+   * 시도" and nothing else. It also sent the totals of someone who had declined to send them. The
+   * calculation is pure code, so it runs here, through the same sanitizer the server uses so that
+   * what the user said to keep or to work on still counts.
+   */
+  const settle = useCallback((entries: Entry[], reason: string) => {
+    try {
+      const { entry, report } = buildFallback(sanitizeConsultRequest({ facts: latestFacts.current, entries }).facts, reason);
+      const next = [...entries, entry];
+      board.current = next;
+      setState({ entries: next, waitingFor: 'done', nextRole: null, report, stopReason: reason, busy: false, error: '' });
+    } catch {
+      setState((current) => ({ ...current, busy: false, waitingFor: 'user', error: '제안을 계산할 내역이 부족해요.' }));
+    }
+  }, []);
+
+  const settleLocally = useCallback(() => {
+    if (!inFlight.current) settle(board.current, 'AI 상담을 쓸 수 없어 이 기기에서 규칙으로 계산했어요.');
+  }, [settle]);
+
   const take = useCallback(async (appended: Entry[]) => {
     if (inFlight.current) return;
+    if (!latestFacts.current.consent) {
+      settle([...board.current, ...appended], '외부 AI 전송에 동의하지 않아 이 기기에서 규칙으로 계산했어요.');
+      return;
+    }
     inFlight.current = true;
 
     const entries = [...board.current, ...appended];
@@ -123,7 +155,7 @@ export function useConsult(facts: Facts): ConsultController {
     } finally {
       inFlight.current = false;
     }
-  }, []);
+  }, [settle]);
 
   const start = useCallback(() => {
     if (started.current || inFlight.current || board.current.length > 0) return;
@@ -158,5 +190,5 @@ export function useConsult(facts: Facts): ConsultController {
 
   const plan = [...state.entries].reverse().find((entry) => entry.plan)?.plan ?? null;
 
-  return { ...state, plan, start, answer, retry, reset };
+  return { ...state, plan, start, answer, retry, settleLocally, reset };
 }

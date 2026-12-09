@@ -1,6 +1,14 @@
 import { AiError, getAiStatus } from './ai/provider';
 import { readSlice, sliceCostUsd, type VisionSlice, type VisionSource } from './ai/vision';
 import { AssistError, runAssist } from './ai/assist';
+import {
+  PantryRequestError,
+  planWeek,
+  readReceipt,
+  receiptCostUsd,
+  sanitizePlanRequest,
+  sanitizeReceiptRequest,
+} from './ai/pantry';
 import { runTurn } from './agents/run';
 import { InputError } from '../src/domain/agents/sanitize';
 
@@ -163,4 +171,48 @@ export async function visionQuote(): Promise<Response> {
         : null,
     ready: status.ready,
   });
+}
+
+/**
+ * Reading a grocery receipt into inventory lines.
+ *
+ * Same handling as `visionRead`: the image rides in this body, goes into one outbound call and
+ * is dropped. Errors are logged without the body, which is a photo of someone's shopping.
+ */
+export async function pantryReceipt(request: Request): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await readJsonBody(request, MAX_IMAGE_BODY_BYTES);
+  } catch {
+    return json(400, { error: '사진을 읽지 못했습니다. 더 작게 줄여 다시 보내주세요.' });
+  }
+  try {
+    const { base64 } = sanitizeReceiptRequest(body);
+    const { lines, meta } = await readReceipt(base64);
+    return json(200, { lines, meta, costUsd: receiptCostUsd() });
+  } catch (error) {
+    if (error instanceof PantryRequestError) return json(400, { error: error.message });
+    if (error instanceof AiError) return json(502, { error: error.message });
+    console.error('[pantry/receipt] unexpected failure');
+    return json(500, { error: '영수증을 인식하지 못했습니다.' });
+  }
+}
+
+/** This week's shopping and what to eat first, from the inventory the phone sends. */
+export async function pantryPlan(request: Request): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await readJsonBody(request);
+  } catch {
+    return json(400, { error: '요청 본문을 읽지 못했습니다.' });
+  }
+  try {
+    const { plan, meta } = await planWeek(sanitizePlanRequest(body));
+    return json(200, { plan, meta });
+  } catch (error) {
+    if (error instanceof PantryRequestError) return json(400, { error: error.message });
+    if (error instanceof AiError) return json(502, { error: error.message });
+    console.error('[pantry/plan]', error);
+    return json(500, { error: '장보기 추천을 만들지 못했습니다.' });
+  }
 }

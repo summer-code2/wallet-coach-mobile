@@ -1,3 +1,4 @@
+import { compareHousehold, HOUSEHOLD_SOURCE } from '../household';
 import type { Entry, Facts, Finding } from './types';
 
 /**
@@ -146,6 +147,19 @@ function defensible(facts: Facts, category: string): { exact: Set<number>; money
   const spread = facts.unitSpread?.find((item) => item.category === category);
   if (spread) {
     money.push(spread.median, spread.p90);
+  }
+  /* Official statistics, only for the survey line this category belongs to: the average for 식사비
+     says nothing about 교통, so quoting it there is still an invented number. */
+  if (facts.householdSize) {
+    const line = compareHousehold(facts.categories, facts.periodDays, facts.householdSize).find((item) =>
+      item.categories.includes(category),
+    );
+    if (line) {
+      money.push(line.average, line.mine, Math.abs(line.gap));
+      add(line.percent);
+      add(Math.abs(line.percent - 100));
+      exact.add(HOUSEHOLD_SOURCE.year);
+    }
   }
 
   return { exact, money };

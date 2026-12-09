@@ -13,11 +13,9 @@ import { router } from 'expo-router';
  * should leave nothing behind it, `push` when the destination is a step the user may back out of.
  */
 export function leaveFlow(to: Parameters<typeof router.replace>[0], mode: 'replace' | 'push' = 'replace') {
-  try {
-    router.dismissAll();
-  } catch {
-    /* Nothing to dismiss — we were not inside a modal stack. */
-  }
+  /* Asked first rather than caught after: with nothing to dismiss the router logs an unhandled
+     action, which in development is a red toast over the screen being landed on. */
+  if (router.canDismiss()) router.dismissAll();
   if (mode === 'push') router.push(to as Parameters<typeof router.push>[0]);
   else router.replace(to);
 }

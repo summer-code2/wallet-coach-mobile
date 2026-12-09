@@ -35,7 +35,8 @@ export type IconName =
   | 'edit'
   | 'sparkle'
   | 'arrowUp'
-  | 'arrowDown';
+  | 'arrowDown'
+  | 'fridge';
 
 const PATHS: Record<IconName, { d?: string[]; extra?: 'card' | 'dot' }> = {
   home: { d: ['M3.5 10.2 12 3.6l8.5 6.6', 'M5.8 9v10.2a.8.8 0 0 0 .8.8h10.8a.8.8 0 0 0 .8-.8V9'] },
@@ -61,6 +62,7 @@ const PATHS: Record<IconName, { d?: string[]; extra?: 'card' | 'dot' }> = {
   trash: { d: ['M4.8 6.6h14.4', 'M9.4 6.6V4.4h5.2v2.2', 'M6.8 6.6l.9 13h8.6l.9-13'] },
   edit: { d: ['M4.6 19.4h3.3L19 8.3a1.6 1.6 0 0 0 0-2.3l-1-1a1.6 1.6 0 0 0-2.3 0L4.6 16.1v3.3Z'] },
   sparkle: { d: ['M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9L12 3.5Z'] },
+  fridge: { d: ['M6.5 3.5h11a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z', 'M5.5 10.5h13', 'M9 6.5v1.8', 'M9 13v2.8'] },
   arrowUp: { d: ['M12 19V5', 'M6.5 10.5 12 5l5.5 5.5'] },
   arrowDown: { d: ['M12 5v14', 'M6.5 13.5 12 19l5.5-5.5'] },
 };

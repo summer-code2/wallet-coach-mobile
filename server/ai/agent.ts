@@ -139,6 +139,7 @@ export async function callAgent({
   user,
   facts,
   schema,
+  firstLookup,
 }: {
   job: Job;
   system: string;
@@ -146,6 +147,13 @@ export async function callAgent({
   /** Read-only, and the only thing the tools can see. */
   facts: Facts;
   schema?: Record<string, unknown>;
+  /**
+   * A lookup this turn has to open with. Everything after it is the role's own choice.
+   *
+   * Asking in the prompt was not enough: told to check the official statistics, the analyst on the
+   * small model went straight to the category instead, on every live run.
+   */
+  firstLookup?: string;
 }): Promise<AgentResult> {
   if (!(await getAiStatus()).ready) throw new AiError('AI를 사용할 수 없습니다. 서버 설정과 예산을 확인해 주세요.');
 
@@ -171,7 +179,12 @@ export async function callAgent({
 
     const body = buildRequestBody(job, '', '', schema, {
       messages,
-      ...(offerTools ? { tools, tool_choice: 'auto' } : {}),
+      ...(offerTools
+        ? {
+            tools,
+            tool_choice: attempt === 0 && firstLookup ? { type: 'function', function: { name: firstLookup } } : 'auto',
+          }
+        : {}),
     });
 
     const result = await round(job, body.body);

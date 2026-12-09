@@ -224,3 +224,40 @@ describe('the model each role is asked', () => {
     expect(callAgent.mock.calls[0][0].job).toBe('분석가');
   });
 });
+
+describe('a quote the user never said', () => {
+  const entries = [
+    { speaker: '분석가', message: '카페를 16번 쓰셨어요.', question: { text: '왜요?' } },
+    { speaker: 'user', message: '출근길에' },
+    { speaker: '분석가', message: '그렇군요.', question: { text: '어떤 소비부터?' } },
+    { speaker: 'user', message: '배달' },
+  ];
+  const plan = { category: '배달', cadence: 'month', frequency: 1, unitAmount: 15_700, replacementCost: 6_000, action: '월 1회는 집밥으로 바꾸기', needsUser: false };
+  const honest = { ...plan, message: '배달을 7번 쓰셨으니 한 번만 바꿔보죠.' };
+  const invented = { ...plan, message: '카페는 그대로 두고 싶다고 하셨으니 배달만 볼게요. 배달 7번 중 한 번이에요.' };
+
+  it('is sent back once with the reason', async () => {
+    callAgent.mockResolvedValueOnce({ lookups: [], data: invented, meta });
+    callAgent.mockResolvedValueOnce({ lookups: [], data: honest, meta });
+    const result = await runTurn({ facts, entries });
+    expect(systemPromptOf(1)).toContain('카페를 지키겠다고 말한 적이 없습니다');
+    expect(result.entry.message).toContain('한 번만 바꿔보죠');
+  });
+
+  it('loses the sentence, and says so, when it comes back twice', async () => {
+    callAgent.mockResolvedValue({ lookups: [], data: invented, meta });
+    const result = await runTurn({ facts, entries });
+    expect(result.entry.fallbackReason).toBeUndefined();
+    expect(result.entry.message).not.toContain('하셨으니');
+    expect(result.entry.message).toContain('7번 중 한 번');
+    expect(result.entry.note).toContain('하지 않은 말');
+  });
+
+  it('is left alone when the user did say it', async () => {
+    callAgent.mockResolvedValueOnce({ lookups: [], data: invented, meta });
+    const said = entries.map((entry, i) => (i === 1 ? { ...entry, message: '카페는 포기 못 해요' } : entry));
+    const result = await runTurn({ facts, entries: said });
+    expect(callAgent).toHaveBeenCalledTimes(1);
+    expect(result.entry.message).toContain('그대로 두고 싶다고 하셨으니');
+  });
+});

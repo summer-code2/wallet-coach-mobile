@@ -128,7 +128,8 @@ describe('request body', () => {
       for (const job of ALL_JOBS) {
         /* `assist` and `vision` have no hand-written prose schema to drift from — they were
            born enforced — so the placeholder stands in for the prose branch's argument. */
-        const prose = job === 'assist' || job === 'vision' ? '{}' : SCHEMA_BY_ROLE[job];
+        const born = ['assist', 'vision', 'receipt', 'weekplan'];
+        const prose = born.includes(job) ? '{}' : SCHEMA_BY_ROLE[job as keyof typeof SCHEMA_BY_ROLE];
         const line = schemaInstruction(job, prose);
         expect(line, `${job}/${mode ?? 'current'}`).not.toContain('JSON 형식으로만');
         expect(line).toContain(SCHEMAS[job].name);

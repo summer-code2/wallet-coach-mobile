@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { groupMerchants, type MerchantGroup } from '@/domain/cleanup';
-import { isDemoData } from '@/domain/demo';
+import { demoStatementFile, isDemoData } from '@/domain/demo';
+import { loadExampleFlag, saveExampleFlag } from '@/native/example-flag';
 import { QUICKSTART_FILE_NAME } from '@/domain/quickstart';
 import { dailyTotals, type DayTotal } from '@/domain/daily';
 import { monthlyTotals, unitSpread, weekdayDistribution } from '@/domain/distribution';
@@ -38,6 +39,7 @@ import { buildSummary, UNCLASSIFIED, type Summary } from '@/domain/summary';
 import { analyzeTransactions, type Analysis, type Transaction } from '@/domain/transactions';
 import type { Facts } from '@/domain/agents/types';
 import { loadDictionary } from '@/native/dictionary';
+import { loadHousehold, saveHousehold } from '@/native/household';
 import { loadIncome, saveIncome } from '@/native/income';
 import { PickError, pickStatements } from '@/native/files';
 import { loadMemory, toHistory, type CoachMemory } from '@/native/coach-memory';
@@ -191,6 +193,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (incomeLoaded.current) void saveIncome(profile.monthlyIncome);
   }, [profile.monthlyIncome]);
+
+  /* Household size, under the same rule: no write until the read has answered. */
+  const householdLoaded = useRef(false);
+  useEffect(() => {
+    let live = true;
+    void loadHousehold().then((value) => {
+      if (!live) return;
+      if (value) setProfile((current) => ({ ...current, household: value }));
+      householdLoaded.current = true;
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (householdLoaded.current) void saveHousehold(profile.household ?? null);
+  }, [profile.household]);
 
   const [includeOutliers, setIncludeOutliers] = useState(false);
   const [error, setError] = useState('');
@@ -362,10 +381,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             // Carried over only when the user ticked the second switch — see `shareHistory`.
             ...(shareHistory && memory ? { history: toHistory(memory) } : {}),
             ...(profile.monthlyIncome ? { monthlyIncome: profile.monthlyIncome } : {}),
+            ...(profile.household ? { householdSize: profile.household } : {}),
             consent,
           }
         : NO_FACTS,
-    [summary, patterns, monthly, weekdays, spread, appliedRules, shareHistory, memory, profile.monthlyIncome, consent],
+    [summary, patterns, monthly, weekdays, spread, appliedRules, shareHistory, memory, profile.monthlyIncome, profile.household, consent],
   );
 
   const consult = useConsult(facts);
@@ -452,6 +472,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       chose exactly as they chose it.
     */
     if (isDemoData(merged)) setConsent(true);
+    /* Only the example is remembered across a reload, and only as a flag — see example-flag.ts. */
+    void saveExampleFlag(isDemoData(merged));
 
     return { kind: 'ready' };
   }, []);
@@ -515,6 +537,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         the only reason they answered. A real import never passes through here.
       */
       if (source.files.includes(QUICKSTART_FILE_NAME)) setConsent(true);
+      void saveExampleFlag(false);
       setParsed({
         transactions: [...transactions].sort((a, b) => a.date.localeCompare(b.date)),
         skipped: [],
@@ -526,6 +549,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  /* Bring the example back after a reload, if it was what was open. Never a real statement. */
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    void loadExampleFlag().then((on) => {
+      if (on) void ingest([demoStatementFile()]);
+    });
+  }, [ingest]);
 
   const openFiles = useCallback(async (): Promise<Settled> => {
     setError('');
@@ -594,13 +627,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const restart = useCallback(() => {
     consult.reset();
+    void saveExampleFlag(false);
     setParsed(null);
     /* The comparison is *about* the analysis being thrown away; keeping it would leave the report
        showing last month's reduction against a month that is no longer loaded. */
     setComparison(null);
     setProblems([]);
-    /* Take-home pay survives: it describes the person, not the statement being replaced. */
-    setProfile((current) => ({ ...emptyProfile(), monthlyIncome: current.monthlyIncome }));
+    /* Take-home pay and household size survive: they describe the person, not the statement being replaced. */
+    setProfile((current) => ({ ...emptyProfile(), monthlyIncome: current.monthlyIncome, household: current.household }));
     setConsent(false);
     setIncludeOutliers(false);
     setError('');

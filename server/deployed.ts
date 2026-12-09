@@ -56,6 +56,8 @@ export const aiStatus = entry(guarded(routes.aiStatus, { paid: false }));
 export const consultTurn = entry(guarded(routes.consultTurn));
 export const cleanupAssist = entry(guarded(routes.cleanupAssist));
 export const visionRead = entry(guarded(routes.visionRead));
+export const pantryReceipt = entry(guarded(routes.pantryReceipt));
+export const pantryPlan = entry(guarded(routes.pantryPlan));
 
 /**
  * The import quote, narrowed to what *this* tester has left.

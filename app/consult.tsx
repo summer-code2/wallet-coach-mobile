@@ -186,7 +186,12 @@ export default function ConsultRoute() {
             tone="alert"
             title="토론을 이어가지 못했어요"
             detail={consult.error}
-            action={<Button label="다시 시도" kind="secondary" onPress={consult.retry} />}
+            action={
+              <View style={{ gap: space.sm }}>
+                <Button label="AI 없이 계산한 제안 보기" onPress={consult.settleLocally} />
+                <Button label="다시 시도" kind="secondary" onPress={consult.retry} />
+              </View>
+            }
           />
         ) : null}
 

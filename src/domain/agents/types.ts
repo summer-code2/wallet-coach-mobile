@@ -1,5 +1,6 @@
 import type { Plan } from '../plan';
 import type { CategoryPattern } from '../patterns';
+import type { HouseholdSize } from '../household';
 /**
  * What one paid model call actually cost, as reported by the provider.
  *
@@ -120,6 +121,8 @@ export type Facts = {
   target?: string;
   /** Take-home pay per month, only if the user chose to share it. */
   monthlyIncome?: number;
+  /** People living together, only if the user chose one. Opens the official-statistics lookup. */
+  householdSize?: HouseholdSize;
   /** False means no request leaves this machine and the rule-based path is used. */
   consent: boolean;
 };

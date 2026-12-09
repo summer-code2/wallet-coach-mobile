@@ -1,3 +1,6 @@
+import type { PantryItem, ShoppingItem } from '@/domain/pantry';
+import type { ReceiptLine, WeekPlan } from '@/domain/pantry-ai';
+
 import Constants from 'expo-constants';
 import { INVITE_CODE } from './invite';
 
@@ -67,6 +70,9 @@ export const API_BASE_LABEL: string =
 
 export class ApiError extends Error {}
 
+/** The public site is open to everyone; the paid coaches are not. Says which half this is. */
+export const INVITE_NEEDED = 'AI 상담은 초대 링크로 들어온 분만 쓸 수 있어요. 소비 분석, 코치 탭, 냉장고는 그대로 쓸 수 있어요.';
+
 /** Longer than a page load because a consultation turn waits on a model. */
 const TIMEOUT_MS = 40_000;
 
@@ -108,7 +114,7 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs: number = 
       payload && typeof payload === 'object' && typeof (payload as { error?: unknown }).error === 'string'
         ? (payload as { error: string }).error
         : '요청이 실패했어요 (HTTP ' + response.status + ').';
-    throw new ApiError(message);
+    throw new ApiError(response.status === 401 ? INVITE_NEEDED : message);
   }
 
   return payload as T;
@@ -206,3 +212,28 @@ export const postVisionSlice = (slice: { base64: string; sourceImage: number; so
     { method: 'POST', body: JSON.stringify(slice) },
     VISION_TIMEOUT_MS,
   );
+
+/* ------------------------------------------------------------------ */
+/* 냉장고: receipt and weekly plan                                     */
+/* ------------------------------------------------------------------ */
+
+export const postReceipt = (base64: string) =>
+  request<{ lines: ReceiptLine[]; costUsd: number }>(
+    '/api/pantry/receipt',
+    { method: 'POST', body: JSON.stringify({ base64 }) },
+    VISION_TIMEOUT_MS,
+  );
+
+/**
+ * Only what the planner reads — name, amount, place, expiry — so the request carries nothing
+ * else the phone happens to store about an item.
+ */
+export const postWeekPlan = (items: PantryItem[], shopping: ShoppingItem[], today: string) =>
+  request<{ plan: WeekPlan }>('/api/pantry/plan', {
+    method: 'POST',
+    body: JSON.stringify({
+      today,
+      items: items.map(({ id, name, quantity, unit, place, expires }) => ({ id, name, quantity, unit, place, expires })),
+      shopping: shopping.map(({ id, name, done }) => ({ id, name, done })),
+    }),
+  });

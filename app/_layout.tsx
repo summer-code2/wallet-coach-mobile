@@ -10,6 +10,8 @@ import '@/state/demoMode';
 import { SessionProvider } from '@/state/session';
 import { ImportProvider } from '@/state/importFlow';
 import { FirstRunProvider, useFirstRun } from '@/state/firstRun';
+import { PantryProvider } from '@/state/pantry';
+import { CoachProvider } from '@/state/coach';
 import { BrandWordmark, WalletMark } from '@/ui/Brand';
 import { color, space } from '@/theme/tokens';
 
@@ -63,12 +65,16 @@ export default function RootLayout() {
           {/* The import flow's own state wraps the session rather than living inside it: an
               abandoned import must leave no trace in the analysis. */}
           <ImportProvider>
-            <View style={PAGE}>
-              <View style={APP}>
-                <StatusBar style="dark" />
-                <Gate />
+            <PantryProvider>
+              <CoachProvider>
+              <View style={PAGE}>
+                <View style={APP}>
+                  <StatusBar style="dark" />
+                  <Gate />
+                </View>
               </View>
-            </View>
+              </CoachProvider>
+            </PantryProvider>
           </ImportProvider>
         </SessionProvider>
       </FirstRunProvider>

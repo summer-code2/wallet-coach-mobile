@@ -16,9 +16,12 @@ import { Num, Txt } from '@/ui/Text';
 import { TopBar } from '@/ui/TopBar';
 import { planLine } from '@/domain/agents/roles';
 import { agentEntries } from '@/domain/agents/router';
+import { planToChallenge } from '@/domain/coach';
+import { isDemoData } from '@/domain/demo';
 import { won } from '@/domain/format';
 import { habitLines } from '@/domain/patterns';
 import { sameFigures } from '@/domain/plan';
+import { useCoach } from '@/state/coach';
 import { useSession } from '@/state/session';
 import { leaveFlow } from '@/state/navigation';
 import { color, radius, space } from '@/theme/tokens';
@@ -66,7 +69,8 @@ function Section({
  * a phone that is all most people will read.
  */
 export default function ReportRoute() {
-  const { consult, summary, analysis, patterns, restart, facts, reloadMemory } = useSession();
+  const { consult, summary, analysis, patterns, restart, facts, reloadMemory, parsed } = useSession();
+  const coach = useCoach();
 
   /**
    * Records what this consultation settled, once it has actually settled it.
@@ -125,14 +129,28 @@ export default function ReportRoute() {
    *
    * The plan's own category comes first — that is the thing being changed. But a category with
    * three transactions has almost nothing to say about itself ("3일에 걸쳐 3번 쓰셨어요" and that
-   * is the lot), which made this section read as filler. When the plan's category cannot carry a
-   * description, the richest pattern in the statement is shown instead.
+   * is the lot). One true line about the plan's category still beats three about another one: a
+   * 배달 report that went on to describe 쇼핑 read as a mistake. Only when there is nothing at all
+   * to say is the richest pattern in the statement shown instead.
    */
   const planPattern = patterns.find((item) => item.category === plan?.category);
   const richest = [...patterns].sort((a, b) => habitLines(b).length - habitLines(a).length)[0];
   const focus =
-    planPattern && habitLines(planPattern).length >= 2 ? planPattern : (richest ?? planPattern ?? patterns[0]);
+    planPattern && habitLines(planPattern).length > 0 ? planPattern : (richest ?? planPattern ?? patterns[0]);
   const habits = focus ? habitLines(focus) : [];
+
+  /* The plan as something to follow: same category, same arithmetic, counted from the next data. */
+  const challenge = plan
+    ? planToChallenge(plan, summary.categories.find((item) => item.category === plan.category)?.count ?? 0, summary.periodDays)
+    : null;
+  const example = isDemoData(parsed);
+  const following = Boolean(
+    challenge &&
+      coach.plan?.example === example &&
+      coach.plan.since === summary.period?.to &&
+      coach.plan.challenge.title === challenge.title &&
+      coach.plan.challenge.reason === challenge.reason,
+  );
 
   return (
     <>
@@ -210,6 +228,17 @@ export default function ReportRoute() {
             <Disclosure summary="이 금액이 나온 계산">
               <SavingsWorking plan={plan} />
             </Disclosure>
+            {challenge && summary.period ? (
+              following ? (
+                <Button label="코치 탭에서 챌린지 보기" kind="secondary" full onPress={() => leaveFlow('/coach')} />
+              ) : (
+                <Button
+                  label={`「${challenge.title}」 챌린지로 시작`}
+                  full
+                  onPress={() => coach.setPlan({ challenge, since: summary.period!.to, example })}
+                />
+              )
+            ) : null}
           </Section>
         ) : null}
 

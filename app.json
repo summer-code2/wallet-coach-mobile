@@ -41,7 +41,20 @@
           "iCloudContainerEnvironment": "Production"
         }
       ],
-      "expo-splash-screen"
+      "expo-splash-screen",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "영수증을 찍어 냉장고 재고에 추가하려면 카메라가 필요해요.",
+          "photosPermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#2F6B4F"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

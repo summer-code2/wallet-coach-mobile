@@ -269,3 +269,36 @@ describe('the Redis-backed ledger', () => {
     await expect(ledger.read(GLOBAL)).rejects.toThrow(/지출 기록/);
   });
 });
+
+describe('open access (OPEN_ACCESS=true)', () => {
+  afterEach(() => {
+    delete process.env.OPEN_ACCESS;
+    delete process.env.OPEN_ACCESS_HOURLY_LIMIT;
+  });
+
+  it('serves a request with no code', async () => {
+    process.env.OPEN_ACCESS = 'true';
+    const response = await guarded(ok)(get({ 'cf-connecting-ip': '10.0.0.1' }));
+    expect(response.status).toBe(200);
+  });
+
+  it('still charges a valid code to that code', () => {
+    process.env.OPEN_ACCESS = 'true';
+    expect(requireAccess(get({ authorization: 'Bearer aaaaaaaaaaaaaaaa' }))).toBe('aaaaaaaaaaaaaaaa');
+  });
+
+  it('throttles one address after the hourly limit', async () => {
+    process.env.OPEN_ACCESS = 'true';
+    process.env.OPEN_ACCESS_HOURLY_LIMIT = '2';
+    const handler = guarded(ok);
+    const from = { 'cf-connecting-ip': '10.0.0.77' };
+    expect((await handler(get(from))).status).toBe(200);
+    expect((await handler(get(from))).status).toBe(200);
+    expect((await handler(get(from))).status).toBe(429);
+    expect((await handler(get({ 'cf-connecting-ip': '10.0.0.78' }))).status).toBe(200);
+  });
+
+  it('stays closed without the flag', async () => {
+    expect((await guarded(ok)(get())).status).toBe(401);
+  });
+});

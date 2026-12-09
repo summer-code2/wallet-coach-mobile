@@ -107,6 +107,62 @@ export const SCHEMAS: Record<Job, { name: string; schema: JsonSchema }> = {
       },
     }),
   },
+  /**
+   * One grocery receipt (or a photo of what was bought).
+   *
+   * `shelfDays` is the only date-like field and it is a duration, not a date: the model says "keeps
+   * about a week", `addDays` turns that into a calendar day. A model asked for a date will
+   * produce a plausible one in the wrong year.
+   */
+  receipt: {
+    name: 'grocery_receipt',
+    schema: object({
+      items: {
+        type: 'array',
+        maxItems: 40,
+        description: '영수증·장본 사진에서 읽은 식재료. 위에서 아래 순서로. 식재료가 아닌 줄(봉투, 할인, 합계, 포인트)은 넣지 말 것.',
+        items: object({
+          name: str('식재료 이름. 브랜드·용량 표기는 빼고 "우유", "두부"처럼 짧게. 영수증의 약어는 풀어서.'),
+          quantity: { type: 'number', minimum: 0, description: '수량. 안 보이면 1.' },
+          unit: str('개, 모, 팩, 봉, 단, kg 등 짧은 단위. 모르면 "개".'),
+          place: { type: 'string', enum: ['fridge', 'freezer', 'pantry'], description: '보통 보관하는 곳.' },
+          category: { type: 'string', enum: ['veg', 'meat', 'dairy', 'sauce', 'etc'], description: '분류.' },
+          shelfDays: {
+            type: ['integer', 'null'],
+            minimum: 1,
+            description: '사서 보관했을 때 대략 먹을 수 있는 일수. 확신이 없으면 null.',
+          },
+          confidence: { type: 'number', minimum: 0, maximum: 1, description: '이 줄을 정확히 읽었다는 확신.' },
+        }),
+      },
+    }),
+  },
+  /** This week's shopping, built from what is already in the fridge. */
+  weekplan: {
+    name: 'week_plan',
+    schema: object({
+      summary: str('이번 주 식단과 장보기를 한두 문장으로.'),
+      useSoon: {
+        type: 'array',
+        maxItems: 5,
+        description: '기한이 가까워 먼저 먹어야 하는 재고. 반드시 "현재 냉장고 재고" 목록에 있는 이름 그대로.',
+        items: object({
+          name: str('재고 목록에 있는 이름 그대로.'),
+          idea: str('그 재료를 쓰는 간단한 요리나 먹는 방법 한 문장.'),
+        }),
+      },
+      buy: {
+        type: 'array',
+        maxItems: 10,
+        description: '이번 주에 새로 사면 좋은 재료. 이미 충분히 있는 재료는 넣지 말 것.',
+        items: object({
+          name: str('재료 이름.'),
+          quantity: str('권장 수량, 예: "1모", "2개". 모르면 빈 문자열.'),
+          reason: str('왜 필요한지 한 문장. 먼저 먹을 재료와 어울리는지 등.'),
+        }),
+      },
+    }),
+  },
   분석가: {
     name: 'analyst_turn',
     schema: object({

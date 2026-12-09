@@ -1,5 +1,6 @@
 import { priced, type Cadence, type Proposal } from '../plan';
 import { TIME_BAND_LABEL, type TimeBand } from '../transactions';
+import { isHouseholdSize } from '../household';
 import type { BandCount, CategoryPattern } from '../patterns';
 import { LIMITS } from './limits';
 import { ROLES, type ConsultHistory, type ConsultState, type Entry, type Facts, type Role } from './types';
@@ -172,6 +173,7 @@ export function sanitizeFacts(raw: unknown): Facts {
       typeof input.monthlyIncome === 'number' && Number.isFinite(input.monthlyIncome) && input.monthlyIncome > 0
         ? Math.round(input.monthlyIncome)
         : undefined,
+    ...(isHouseholdSize(input.householdSize) ? { householdSize: input.householdSize } : {}),
     consent: input.consent === true,
   };
 }

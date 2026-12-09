@@ -16,6 +16,7 @@ import { RankedBars } from '@/ui/charts/RankedBars';
 import { IncomeSplit, TimeBands } from '@/ui/charts/TimeBands';
 import { SwitchRow, TransactionList } from '@/ui/TransactionList';
 import { ROLES } from '@/domain/agents/types';
+import { INVITE_NEEDED } from '@/api/client';
 import { isDemoData, isEstimatedData } from '@/domain/demo';
 import { won } from '@/domain/format';
 import { useSession } from '@/state/session';
@@ -379,7 +380,7 @@ export default function AnalysisRoute() {
             detail={
               isEstimatedData(parsed)
                 ? '추정한 숫자라 그대로 상담을 시작할 수 있어요. 끄면 AI 없이 규칙으로만 계산합니다.'
-                : `보냄 · 카테고리 이름·합계·횟수·요일 분포와 대화
+                : `보냄 · 카테고리 이름·합계·횟수·요일 분포와 대화, 입력했다면 월 실수령액과 가구원 수
 안 보냄 · 가맹점명·카드번호·개별 거래·날짜`
             }
             value={consent}
@@ -428,8 +429,12 @@ export default function AnalysisRoute() {
             <View style={{ marginTop: space.md }}>
               <Notice
                 tone="alert"
-                title="지금은 상담을 시작할 수 없어요"
-                detail="연결이 되지 않습니다. 동의하셔도 토론 없이 간단한 제안 하나만 나와요."
+                title={aiError === INVITE_NEEDED ? 'AI 상담은 초대 링크가 필요해요' : '지금은 상담을 시작할 수 없어요'}
+                detail={
+                  aiError === INVITE_NEEDED
+                    ? INVITE_NEEDED
+                    : '연결이 되지 않습니다. 동의하셔도 토론 없이 간단한 제안 하나만 나와요.'
+                }
                 action={<Button label="다시 확인" kind="secondary" onPress={refreshAi} />}
               />
             </View>

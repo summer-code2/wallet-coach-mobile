@@ -156,6 +156,8 @@ async function route(request: Request): Promise<Response> {
   if (pathname === '/api/cleanup/assist' && method === 'POST') return routes.cleanupAssist(request);
   if (pathname === '/api/vision/read' && method === 'POST') return routes.visionRead(request);
   if (pathname === '/api/vision/quote' && method === 'GET') return routes.visionQuote();
+  if (pathname === '/api/pantry/receipt' && method === 'POST') return routes.pantryReceipt(request);
+  if (pathname === '/api/pantry/plan' && method === 'POST') return routes.pantryPlan(request);
 
   const admin = await adminRoute(pathname, method);
   if (admin) return admin;
