@@ -54,9 +54,10 @@ function prepareEnvironment() {
   setTraceSink(fileTraceSink());
 }
 
-const PORT = Number(process.env.PORT ?? 4300);
+/* Read after `prepareEnvironment()` has loaded server/.env, so a PORT there is honoured. */
+let PORT = 4300;
 /** 0.0.0.0 so a phone on the same network can reach it; see README for the WSL case. */
-const HOST = process.env.HOST ?? '0.0.0.0';
+let HOST = '0.0.0.0';
 
 /** The outer limit on a request body. Each route applies its own, smaller one — see routes.ts. */
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
@@ -174,6 +175,8 @@ function lanAddresses(): string[] {
 
 function main() {
   prepareEnvironment();
+  PORT = Number(process.env.PORT || 4300);
+  HOST = process.env.HOST || '0.0.0.0';
 
   const server = createServer((incoming, response) => {
     void (async () => {
