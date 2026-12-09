@@ -17,7 +17,7 @@ import { useFirstRun } from '@/state/firstRun';
 import { color, GUTTER, radius, space, TOUCH } from '@/theme/tokens';
 
 /**
- * Four cards, and then the app.
+ * Five cards, and then the app.
  *
  * Onboarding earns its place only if it answers the questions someone has before they will hand
  * over a month of their spending: what do I get, what do I have to do, what will it tell me, and
@@ -32,7 +32,7 @@ import { color, GUTTER, radius, space, TOUCH } from '@/theme/tokens';
  *
  *  - **The art occupies a fixed box on every card.** Illustrations differ in height; left to
  *    size themselves, they pushed each card's title to a different line and the titles visibly
- *    jumped as you swiped. A fixed box means the title lands on the same line four times.
+ *    jumped as you swiped. A fixed box means the title lands on the same line on every card.
  *  - **Nothing below the fold moves between pages.** 건너뛰기 used to sit under the button and
  *    disappear on the last card, so the button jumped up exactly when the user was aiming at it.
  *    It is now a fixed target in the top corner and the footer never changes height.
@@ -46,7 +46,7 @@ type Card = {
 };
 
 /*
-  Four cards, one sentence each.
+  Five cards, one sentence each.
 
   They were two sentences each and the second was always a qualification — what you do not have
   to do, what is not sent. True, and nobody reads a caveat before they have seen the thing it
@@ -58,6 +58,13 @@ const CARDS: Card[] = [
     art: () => <ArtResult />,
     title: '이번 달엔\n뭘 줄여볼까요',
     body: '코치 네 명이 서로 따져가며 줄일 곳 한 가지를 정해 드려요.',
+  },
+  {
+    /* Second, not last: the fridge is what a spending report in a banking app does not do, so it
+       is said while the user is still deciding whether this app is worth their month. */
+    art: () => <ArtFridge />,
+    title: '배달 대신\n냉장고 속 집밥',
+    body: '영수증을 찍으면 냉장고에 넣어 두고, 곧 상할 재료로 만들 요리를 골라 드려요.',
   },
   {
     art: () => <ArtCapture />,
@@ -244,6 +251,26 @@ function ArtResult() {
       {bars.map((bar, index) => (
         <Rect key={`fill-${bar.fill}`} x={40} y={96 + index * 16} width={bar.fill} height={8} rx={4} fill={bar.tint} />
       ))}
+    </Svg>
+  );
+}
+
+/** A fridge with its door open on two shelves, and the dish it turns into. */
+function ArtFridge() {
+  return (
+    <Svg width={ART_BOX} height={ART_BOX} viewBox="0 0 176 176" fill="none">
+      <Rect x={36} y={18} width={78} height={140} rx={14} fill={color.surface} />
+      <Path d="M36 70h78" stroke={color.hairlineStrong} strokeWidth={3} />
+      <Rect x={98} y={34} width={5} height={22} rx={2.5} fill={color.hairlineStrong} />
+      <Rect x={98} y={84} width={5} height={30} rx={2.5} fill={color.hairlineStrong} />
+      {/* What is on the shelves: two items, one of them close to its date. */}
+      <Rect x={50} y={92} width={22} height={16} rx={4} fill={color.pineSoft} />
+      <Rect x={50} y={120} width={34} height={14} rx={4} fill={color.pineDim} opacity={0.55} />
+      <Circle cx={78} cy={100} r={6} fill={color.claySoft} stroke={color.clay} strokeWidth={2} />
+      {/* …and the dish, overlapping the door so it reads as coming out of it. */}
+      <Circle cx={128} cy={124} r={30} fill={color.canvas} stroke={color.pine} strokeWidth={3} />
+      <Circle cx={128} cy={124} r={18} fill={color.pineSoft} />
+      <Path d="M120 124.5l5.5 5.5 11-11.5" stroke={color.pine} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
