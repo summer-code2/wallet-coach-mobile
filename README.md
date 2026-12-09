@@ -1,12 +1,52 @@
-# 지갑 닫을 시간 — 모바일
+# 지갑 닫을 시간
 
-카드 이용내역 파일을 올리면 코치 네 명이 각자의 역할로 소비를 진단하고, 필요한 것만 물어본 뒤,
-실천 가능한 절약 플랜과 진단 리포트를 만듭니다.
+**카드 내역을 넣으면 AI 코치 네 명(분석가·전략가·검토관·코치)이 토론해서, 이번 달에 줄일 곳 한 가지와 실천 계획을 정해 주는 소비 코칭 앱입니다.** 다음 달 내역으로 그 약속을 지켰는지도 확인합니다. 남은 재료로 만들 수 있는 레시피와 장보기를 돕는 냉장고 탭도 있습니다.
 
-React Native · Expo(SDK 58) · TypeScript · Expo Router. iOS 우선, Android 동작 가능.
+- **써 보기:** https://wallet-coach-mobile.expo.app (로그인·초대 코드 없이 열립니다. "예시로 먼저 둘러보기"를 누르면 바로 체험할 수 있어요)
+- **누구를 위한 앱인가:** 매달 카드값을 보고 놀라지만 가계부를 꾸준히 쓰지는 못하는 사회초년생·1인 가구
+- **기술:** React Native · Expo(SDK 58) · TypeScript · Expo Router. 웹과 iOS·Android를 한 코드로 만듭니다.
 
-웹 MVP(`/root/wallet-coach`, 포트 3200)를 **기능 기준 원본**으로 삼아 전면 재개발한 앱입니다.
-원본은 읽기 전용으로만 참조했고, 코드·데이터·Git·서버 어느 것도 수정하지 않았습니다.
+## 빠른 시작 (Quick Start)
+
+준비물: Node.js 20 이상, npm. OpenAI API 키는 **선택**입니다(없으면 AI 대신 규칙 기반으로 동작합니다).
+
+```bash
+git clone https://github.com/summer-code2/wallet-coach-mobile.git
+cd wallet-coach-mobile
+npm install
+npm test                       # 단위 테스트 (유료 호출 없음)
+cp .env.example server/.env    # AI를 쓰려면 OPENAI_API_KEY를 넣고 AI_ENABLED=true
+```
+
+터미널 두 개에서 각각 실행합니다.
+
+```bash
+npm run server                 # 코칭 서버 http://localhost:4300
+```
+
+```bash
+EXPO_PUBLIC_API_BASE_URL=http://localhost:4300 npm run console   # 웹 앱 http://localhost:8099
+```
+
+브라우저에서 http://localhost:8099 를 열고 **예시로 먼저 둘러보기 → 코치와 상담 시작하기**를 누르면 됩니다.
+
+### 처음 써 보기 예시
+
+1. 첫 화면에서 **3가지만 답하고 시작하기**를 누르고 배달·카페를 얼마나 자주 하는지, 많이 나가는 항목이 있는지 고릅니다. (카드 내역이 없어도 됩니다)
+2. 아래 **코치** 탭에서 함께 사는 사람 수를 고르면 국가데이터처 가계동향조사의 같은 가구 월평균 식비와 비교해 줍니다. 1인과 4인을 바꿔 가며 눌러 보세요.
+3. **코치와 상담하기**를 누르면 네 코치가 차례로 의견을 내고, 검토관이 통과시킨 계획 하나가 남습니다. 절감액은 AI가 아니라 코드(`src/domain/plan.ts`의 `calculateSavings`)가 계산합니다.
+
+### 알려진 제한
+
+- 카드사와 직접 연결되지 않습니다. 카드사 웹에서 받은 내역 파일(CSV·엑셀)이나 간단한 답변으로 시작합니다.
+- AI 상담은 공개 서버에서 주소당 한 시간에 12번까지입니다. 프로젝트 전체 지출 상한은 $5입니다.
+- 공식 통계 비교는 식비(식사비, 식료품)만 합니다. 카드 내역에 월세·공과금이 없어서입니다.
+
+### 에이전트 작업 기록
+
+이 앱은 AI 코딩 에이전트와 함께 만들었습니다. 시킨 것, 사람이 확인하고 고친 것, 막힌 곳과 복구는 [`PROJECT_TECHNICAL_REPORT.md`](PROJECT_TECHNICAL_REPORT.md)와 [`PARITY.md`](PARITY.md)에 있습니다. 앱 안의 에이전트 네 명이 어떻게 일하는지는 아래 3-5절에 있습니다.
+
+라이선스: [MIT](LICENSE)
 
 ---
 

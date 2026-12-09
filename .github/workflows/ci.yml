@@ -1,0 +1,21 @@
+name: CI
+
+# 코드를 올릴 때마다 타입 검사와 단위 테스트를 돌립니다. 유료 AI 호출은 하지 않습니다.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

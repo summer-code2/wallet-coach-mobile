@@ -1,0 +1,29 @@
+name: 공개 사이트 점검
+
+# 매일 아침 공개 주소가 살아 있는지, AI 서버가 응답하는지 확인합니다.
+# 실패하면 GitHub 이 저장소 주인에게 메일로 알려 줍니다. 유료 AI 호출은 하지 않습니다.
+on:
+  schedule:
+    - cron: '0 0 * * *'   # 매일 09:00 (한국 시간)
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://wallet-coach-mobile.expo.app
+    steps:
+      - name: 첫 화면이 열린다
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 10 "$SITE/")
+          echo "첫 화면: $code"; test "$code" = 200
+      - name: 코칭 서버가 응답한다
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 10 "$SITE/api/health")
+          echo "서버 상태: $code"; test "$code" = 200
+      - name: AI 상담이 초대 코드 없이 열려 있다
+        run: |
+          body=$(curl -s --retry 3 --retry-delay 10 "$SITE/api/ai/status")
+          echo "$body" | head -c 300; echo
+          echo "$body" | grep -q '"enabled":true'
