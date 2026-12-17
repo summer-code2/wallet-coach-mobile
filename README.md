@@ -5,6 +5,7 @@
 - **써 보기:** https://wallet-coach-mobile.expo.app (로그인·초대 코드 없이 열립니다. "예시로 먼저 둘러보기"를 누르면 바로 체험할 수 있어요)
 - **누구를 위한 앱인가:** 매달 카드값을 보고 놀라지만 가계부를 꾸준히 쓰지는 못하는 사회초년생·1인 가구
 - **기술:** React Native · Expo(SDK 58) · TypeScript · Expo Router. 웹과 iOS·Android를 한 코드로 만듭니다.
+- **문의·협업 제안:** 최현이 · [chlgusdl712@gmail.com](mailto:chlgusdl712@gmail.com)
 
 ## 빠른 시작 (Quick Start)
 
