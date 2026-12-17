@@ -13,6 +13,8 @@ import { useSession } from '@/state/session';
 import { useFirstRun } from '@/state/firstRun';
 import { space } from '@/theme/tokens';
 
+const CONTACT_EMAIL = 'chlgusdl712@gmail.com';
+
 /**
  * 내 정보 — the two facts the statement cannot contain, and where the data controls live.
  *
@@ -138,11 +140,19 @@ export default function MeRoute() {
         <Row
           icon="sparkle"
           title="앱 소개 다시 보기"
-          detail="처음 실행했을 때 본 4장을 다시 봅니다"
+          detail="처음 실행했을 때 본 5장을 다시 봅니다"
           onPress={() => {
             void resetIntro();
             router.replace('/onboarding');
           }}
+        />
+        {/* The address is printed, not just linked: a browser with no mail app does nothing at all
+            with a mailto, and then the text is the only way to reach anyone. */}
+        <Row
+          icon="chat"
+          title="문의·협업 제안"
+          detail={CONTACT_EMAIL}
+          onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAIL}`)}
         />
         <Row
           title="오픈소스 라이선스"
